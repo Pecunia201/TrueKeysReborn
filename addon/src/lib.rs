@@ -20,6 +20,7 @@ pub mod call;
 pub mod find;
 pub mod hover;
 pub mod keys;
+pub mod list;
 pub mod map;
 pub mod phone;
 pub mod pointer;
@@ -84,9 +85,10 @@ static SELF: AtomicUsize = AtomicUsize::new(0);
 /// What the mouse is for: 0 the game, 1 radio, 2 characters, 3 the phone, 4 nothing for a moment.
 static MODE: AtomicU8 = AtomicU8::new(0);
 static WINDOW: AtomicUsize = AtomicUsize::new(0);
-/// Until when (ms) truekeys sees the Insert / End key down.
+/// Until when (ms) truekeys sees the Insert / End / Delete key down.
 static INSERT: AtomicU64 = AtomicU64::new(0);
 static END: AtomicU64 = AtomicU64::new(0);
+static DELETE: AtomicU64 = AtomicU64::new(0);
 /// The wheel's key (Home) and the click on what it points at.
 static HOME: AtomicBool = AtomicBool::new(false);
 static CLICK: AtomicU64 = AtomicU64::new(0);
@@ -182,6 +184,7 @@ unsafe extern "system" fn key_state(vk: i32) -> i16 {
         0x24 if HOME.load(Ordering::Relaxed) => i16::MIN,
         0x2D => shown(&INSERT),
         0x23 => shown(&END),
+        0x2E => shown(&DELETE),
         _ => real,
     }
 }
@@ -334,7 +337,8 @@ fn watch() {
     let mut finder = Finder::default();
     let mut map = MapKeys::default();
     let mut wheel = Wheel::default();
-    let mut ctrl_was = false;
+    let mut back_was = false;
+    let mut list = list::List::default();
     let mut phone_was = false;
     let mut notches_was = 0;
     let mut keys_were = [false; 13];
@@ -390,8 +394,9 @@ fn watch() {
             },
             Ordering::Release,
         );
-        let ctrl = down(0xA2);
-        if !std::mem::replace(&mut ctrl_was, ctrl) && ctrl && phone {
+        // Backspace is back on the phone only; everywhere else that is Ctrl.
+        let back = down(0x08);
+        if !std::mem::replace(&mut back_was, back) && back && phone {
             press(&END);
         }
         if t.is_some() {
@@ -452,15 +457,22 @@ fn watch() {
             },
             now,
         );
+        let listed = [tk::FRONTEND_NAV_UP, tk::FRONTEND_NAV_DOWN, tk::FRONTEND_ACCEPT].iter().all(|&id| t.read(id, 5));
+        if list.update(hwnd != 0 && !phone_up && listed && !playing && !menu, now) {
+            // Held for as long as the list is open.
+            press(&INSERT);
+        }
         // With the camera up the game waits for a picture or back, and nothing to accept.
-        let (back, kept) = camera.update(!phone && t.read(tk::VIEWFINDER_TAKE_PHOTO, 5) && t.read(tk::GAME_MENU_CANCEL, 5) && !menu && !t.read(tk::VIEWFINDER_ENTER, 5), down(2), now);
+        let (back, kept) = camera.update(!phone && t.read(tk::VIEWFINDER_TAKE_PHOTO, 5) && t.read(tk::GAME_MENU_CANCEL, 5) && !menu && !t.read(tk::VIEWFINDER_ENTER, 5), down(2) || back, now);
         KEEP.store(u8::from(keep[0]) | u8::from(keep[1] || kept) << 1, Ordering::Relaxed);
         if back {
             press(&END);
-            log("camera: back by the right button");
+            log("camera: back");
         }
         if let Some(p) = pressed {
-            press(if p == Press::Answer { &INSERT } else { &END });
+            // Both with Insert down: truekeys.ini's [addon].
+            press(&INSERT);
+            press(if p == Press::Answer { &END } else { &DELETE });
             log(&format!("call: {p:?}"));
         }
         map.step(t, hwnd, [0x57, 0x53, 0x41, 0x44].map(down), down(1), now);

@@ -126,7 +126,8 @@ These differ from truekeys. The rest is as in [its README](README-truekeys.md#us
 | **Weapon wheel** | Hold Tab, point, let go: you have what you pointed at |
 | **Minimap** | Tap left Alt, or down arrow |
 | **Map** | W A S D, equally fast at any zoom |
-| **Menus** | Arrow keys, Enter, Backspace too |
+| **Menus** | Arrow keys and Enter too |
+| **Leave a shop, wardrobe and the like** | Left Ctrl, held where the game asks for it, as in truekeys |
 | **Trigger pressure** | Tap right Alt (truekeys: left Alt) |
 
 ### Changing keys and speeds

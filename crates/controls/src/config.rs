@@ -1614,4 +1614,32 @@ WheelUp = SNIPER_ZOOM_IN_SECONDARY
             assert_eq!(key_name(key_code(n).unwrap()), n);
         }
     }
+
+    /// The add-on's keys (addon/config/truekeys.ini): what its presses come to.
+    #[test]
+    fn the_add_ons_keys_do_what_it_presses_them_for() {
+        let (c, notes) = Config::parse(include_str!("../../../addon/config/truekeys.ini"));
+        assert!(notes.is_empty(), "{notes:?}");
+        let vk = |name: &str| key_code(name).unwrap();
+        let keys = |chain: &[usize], name: &str| -> Vec<u16> {
+            c.lookup(chain, vk(name)).unwrap_or_default().iter().filter_map(|t| if let What::Key(k) = t.what { Some(k) } else { None }).collect()
+        };
+        // Back is Ctrl, for the game too; Backspace only declines a call.
+        for action in ["GAME_MENU_CANCEL", "FRONTEND_CANCEL", "MAP_MENU_CANCEL"] {
+            assert!(c.keybind.iter().any(|(a, k)| a == action && *k == vk("LCtrl")), "{action}");
+            assert!(!c.keybind.iter().any(|(a, k)| a == action && *k == vk("Backspace")), "{action}");
+        }
+        assert!(c.keybind.iter().any(|(a, k)| a == "PHONE_NOTIFICATION_REJECT" && *k == vk("Backspace")));
+        for state in ["foot", "car", "heli", "passenger"] {
+            let plain = c.chain(state, false);
+            assert_eq!(keys(&plain, "End"), [vk("LCtrl")]);
+            assert_eq!(keys(&plain, "Up"), [vk("N")], "the phone");
+            let (with, on) = c.with_held_layers(plain, &[], &[vk("Insert")]);
+            assert_eq!(on, ["addon"]);
+            for (key, is) in [("Up", "W"), ("Down", "S"), ("Left", "A"), ("Right", "D"), ("End", "N"), ("Delete", "Backspace")] {
+                assert_eq!(keys(&with, key), [vk(is)], "{state} {key}");
+            }
+        }
+        assert_eq!(keys(&c.chain("menu", false), "Backspace"), [vk("LCtrl")]);
+    }
 }

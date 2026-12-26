@@ -11,6 +11,9 @@ const PHONE_READS: u32 = 64; // its bit that is on while the phone shows
 
 pub const STICK_UP: usize = 0x31B;
 pub const SELECTION_NEXT: usize = 0x33D;
+pub const FRONTEND_ACCEPT: usize = 0x18C;
+pub const FRONTEND_NAV_UP: usize = 0x19E;
+pub const FRONTEND_NAV_DOWN: usize = 0x19F;
 pub const GAME_MENU_ACCEPT: usize = 0x1A9;
 pub const GAME_MENU_CANCEL: usize = 0x1AA;
 pub const VIEWFINDER_ENTER: usize = 0x2E;

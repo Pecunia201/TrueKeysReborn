@@ -1,4 +1,4 @@
-//! The phone's camera: the right mouse button goes back, as Backspace does. Pure, tested on its own.
+//! The phone's camera: the right mouse button and Backspace go back, as Ctrl does. Pure, tested on its own.
 
 /// Menus opening make the game read nearly everything for a moment: the camera lasts longer.
 const SETTLE_MS: u64 = 250;
