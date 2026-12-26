@@ -444,6 +444,9 @@ fn watch() {
             press_for(&CLICK, wheel::CLICK_MS);
             log("wheel: took the item pointed at");
         }
+        if let Some(t) = t.filter(|_| hwnd != 0) {
+            t.browsing();
+        }
         let phone_up = hwnd != 0 && t.is_some_and(TrueKeys::phone_up);
         let calling = t.is_some_and(|t| t.read(tk::PHONE_REJECT, 5) && tk::PLAY.iter().any(|&id| t.read(id, 5)));
         let phone = phone_up && !calling;

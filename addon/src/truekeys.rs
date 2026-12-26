@@ -23,6 +23,8 @@ pub const VIEWFINDER_TAKE_PHOTO: usize = 0x2F;
 pub const QUICK_USE: usize = 0x30C; // HUD_QUICK_SELECT_QUICK_USE_RDOWN: the weapon wheel, the radio
 pub const PHONE_REJECT: usize = 0x347;
 pub const PLAY: [usize; 3] = [0x33, 0xA3, 0x128]; // ATTACK, VEH_ATTACK, VEH_CAR_ATTACK
+/// What truekeys tells a call by (its phone_call.rs): SPRINT, ATTACK, VEH_ATTACK.
+const CALL_SIGNS: [usize; 3] = [0x30, 0x33, 0xA3];
 
 /// Where its variables are; they stay there as long as the process lives.
 #[derive(Clone, Copy)]
@@ -104,6 +106,20 @@ impl TrueKeys {
     pub fn phone_up(self) -> bool {
         Self::u32(self.tracking).load(Ordering::Relaxed) & PHONE_READS != 0
     }
+    /// The phone is browsed, whatever truekeys makes of it: it takes attack or sprint being read for a
+    /// call, and the game goes on reading VEH_ATTACK on a motorbike. A call taken for one there lasted
+    /// until the phone was put away, with the mouse given to the camera. Back is read while browsing,
+    /// decline in every call.
+    pub fn browsing(self) {
+        if !self.phone_up() || !self.read(GAME_MENU_CANCEL, 5) || self.read(PHONE_REJECT, 20) {
+            return;
+        }
+        for id in CALL_SIGNS {
+            Self::u32(self.read + 4 * id).store(0, Ordering::Relaxed);
+        }
+        let frame = Self::u32(self.frame).load(Ordering::Relaxed);
+        Self::u32(self.read + 4 * GAME_MENU_ACCEPT).store(frame.max(1), Ordering::Relaxed);
+    }
 }
 
 /// In h::sys::readable, which truekeys asks for every text the game's UI makes: the jump that is
@@ -170,4 +186,42 @@ pub unsafe fn redirect(base: usize, name: &[u8], real: usize, ours: usize) -> bo
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_browsed_phone_is_no_call_on_a_motorbike() {
+        let read: Vec<AtomicU32> = (0..ACTIONS).map(|_| AtomicU32::new(0)).collect();
+        let (frame, tracking, other) = (AtomicU32::new(500), AtomicU32::new(PHONE_READS), AtomicU64::new(0));
+        let at = |a: &AtomicU32| a as *const AtomicU32 as usize;
+        let t = TrueKeys {
+            slow_jump: None,
+            read: read.as_ptr() as usize,
+            actions: ACTIONS,
+            frame: at(&frame),
+            tracking: at(&tracking),
+            map_seen: &other as *const AtomicU64 as usize,
+            drag: [0; 5],
+        };
+        const VEH_ATTACK: usize = 0xA3;
+        let game = |ids: &[usize]| {
+            read.iter().for_each(|r| r.store(0, Ordering::Relaxed));
+            ids.iter().for_each(|&id| read[id].store(500, Ordering::Relaxed));
+        };
+        let seen = || (t.read(VEH_ATTACK, 5), t.read(GAME_MENU_ACCEPT, 5));
+        // An app with nothing to accept: still browsing.
+        game(&[VEH_ATTACK, GAME_MENU_CANCEL]);
+        t.browsing();
+        assert_eq!(seen(), (false, true));
+        // A call; the phone just coming up; no phone.
+        for (ids, up) in [(&[VEH_ATTACK, GAME_MENU_CANCEL, PHONE_REJECT][..], true), (&[VEH_ATTACK], true), (&[VEH_ATTACK, GAME_MENU_CANCEL], false)] {
+            game(ids);
+            tracking.store(if up { PHONE_READS } else { 0 }, Ordering::Relaxed);
+            t.browsing();
+            assert_eq!(seen(), (true, false), "{ids:?} {up}");
+        }
+    }
 }

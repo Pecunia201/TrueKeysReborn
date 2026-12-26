@@ -1699,7 +1699,7 @@ WheelUp = SNIPER_ZOOM_IN_SECONDARY
             let on: Vec<&str> = c.keybind.iter().filter(|(_, k)| *k == vk(key)).map(|(a, _)| a.as_str()).collect();
             assert!(on.is_empty(), "{key}: {on:?}");
         }
-        for (key, is) in [("Enter", "Space"), ("Mouse1", "Space"), ("WheelUp", "Up"), ("WheelDown", "Down"), ("Delete", "LCtrl"), ("Mouse2", "LCtrl")] {
+        for (key, is) in [("Enter", "Space"), ("Mouse1", "Space"), ("WheelUp", "Up"), ("WheelDown", "Down"), ("Delete", "LCtrl"), ("Mouse2", "LCtrl"), ("Q", "F13")] {
             assert_eq!(keys(&panel, key), [vk(is)], "{key}");
         }
         // With the pointer out: the left button and the wheel do nothing by themselves.
