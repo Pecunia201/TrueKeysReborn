@@ -1,6 +1,7 @@
 //! The window: a top bar with the tabs (Install, Bindings, Settings) and the game's state, the
 //! tab's page, and short notes ("toasts") in the corner.
 
+use crate::i18n::tr;
 pub mod bindings;
 pub mod install;
 pub mod logo;
@@ -78,17 +79,18 @@ impl Shared {
     /// `profile`: the profile this applies, which becomes the active one.
     pub fn apply(&mut self, text: String, label: &str, profile: Option<String>) {
         if self.job.is_some() {
-            self.toast("Wait a moment: the last save isn't finished.", false);
+            self.toast(tr("Wait a moment: the last save isn't finished."), false);
             return;
         }
         let folder = self.settings.game_folder.trim();
         if folder.is_empty() {
-            self.toast("Choose the game folder first (Install tab).", false);
+            self.toast(tr("Choose the game folder first (Install tab)."), false);
             return;
         }
         let req = Request {
             folder: PathBuf::from(folder),
             text,
+            preset: profile.is_some(),
             label: label.to_string(),
             running: self.running,
             rollback: self.settings.auto_rollback,
@@ -139,7 +141,7 @@ impl Shared {
         if self.settings.pending_label.is_empty() {
             return None;
         }
-        files::read_text(&engine::pending_path(&self.data_dir))
+        files::read_checked(&engine::pending_path(&self.data_dir)).ok()
     }
 
     /// When the game has closed (or at start-up with it closed), writes what was waiting.
@@ -148,7 +150,7 @@ impl Shared {
             return;
         }
         if let Some(text) = self.pending() {
-            let label = format!("{} (native keys)", self.settings.pending_label);
+            let label = tr_format!("{} (native keys)", self.settings.pending_label);
             self.apply(text, &label, None);
         }
     }
@@ -167,7 +169,7 @@ impl Shared {
     pub fn hotkey_problem(&self, text: &str) -> Option<String> {
         let h = self.hotkeys.as_ref()?;
         if !h.available() && !text.is_empty() {
-            return Some("Hotkeys aren't available here (Linux: they need X11 or XWayland).".into());
+            return Some(tr("Hotkeys aren't available here (Linux: they need X11 or XWayland).").into());
         }
         h.failed.get(text).cloned()
     }
@@ -181,7 +183,7 @@ impl Shared {
         let Some(p) = self.profiles.get(id).cloned() else { return };
         match self.profiles.text(id) {
             Some(text) => self.apply(text, &p.name, Some(p.id)),
-            None => self.toast(format!("Couldn't read the preset {}.", p.name), false),
+            None => self.toast(tr_format!("Couldn't read the preset {}.", p.name), false),
         }
     }
 
@@ -197,11 +199,11 @@ impl Shared {
     /// Puts back the newest backup (the file as it was before the last change).
     pub fn restore_latest(&mut self) {
         match backups::list(&self.backups_dir()).first() {
-            Some(b) => match files::read_text(&b.path) {
-                Some(text) => self.apply(text, "Last backup", None),
-                None => self.toast("Couldn't read the newest backup.", false),
+            Some(b) => match files::read_checked(&b.path).ok() {
+                Some(text) => self.apply(text, tr("Last backup"), None),
+                None => self.toast(tr("Couldn't read the newest backup."), false),
             },
-            None => self.toast("There's no backup to go back to yet.", false),
+            None => self.toast(tr("There's no backup to go back to yet."), false),
         }
     }
 
@@ -212,7 +214,7 @@ impl Shared {
                 Action::Profile(id) => self.apply_profile(&id),
                 Action::Cycle => match self.profiles.next_after(&self.settings.active_profile).map(|p| p.id.clone()) {
                     Some(id) => self.apply_profile(&id),
-                    None => self.toast("There are no profiles to switch between.", false),
+                    None => self.toast(tr("There are no profiles to switch between."), false),
                 },
                 Action::Restore => self.restore_latest(),
             }
@@ -227,7 +229,7 @@ impl Shared {
         if self.was_running != Some(self.running) {
             let first = self.was_running.is_none();
             if !first {
-                self.toast(if self.running { "The game started." } else { "The game closed." }, true);
+                self.toast(if self.running { tr("The game started.") } else { tr("The game closed.") }, true);
             }
             self.was_running = Some(self.running);
             if !self.running {
@@ -238,7 +240,7 @@ impl Shared {
 
     pub fn save_settings(&mut self) {
         if let Err(e) = self.settings.save(&self.data_dir) {
-            self.toast(format!("Couldn't save the app's settings: {e}"), false);
+            self.toast(tr_format!("Couldn't save the app's settings: {e}", e = e), false);
         }
     }
 
@@ -303,7 +305,7 @@ pub fn builtin_preset(id: &str) -> Option<(String, String)> {
     let p = crate::editor::presets::PRESETS.iter().find(|p| p.id == pid)?;
     let default = crate::editor::doc::Doc::parse(crate::editor::default_ini());
     let text = if pid == "default" { crate::editor::default_ini().to_string() } else { crate::editor::presets::apply(pid, &default, &default).ok()?.doc.text() };
-    Some((p.label.to_string(), text))
+    Some((tr(p.label).to_string(), text))
 }
 
 /// A centred column of at most `max_width`, scrolled when it doesn't fit.
@@ -397,7 +399,7 @@ impl App {
             ui.add_space(4.0);
             ui.label(RichText::new("TrueKeysReborn").size(15.0).strong().color(theme::TEXT)).on_hover_text(env!("CARGO_PKG_VERSION"));
             ui.add_space(16.0);
-            for (tab, name) in [(Tab::Install, "Install"), (Tab::Bindings, "Bindings"), (Tab::Settings, "Settings")] {
+            for (tab, name) in [(Tab::Install, tr("Install")), (Tab::Bindings, tr("Bindings")), (Tab::Settings, tr("Settings"))] {
                 if tab_button(ui, name, self.tab == tab).clicked() {
                     self.tab = tab;
                 }
@@ -410,7 +412,7 @@ impl App {
                 }
                 let folder = !self.shared.settings.game_folder.trim().is_empty();
                 if self.shared.running {
-                    theme::pill(ui, "Game running", theme::GOOD).on_hover_text("Saved changes go live in the game within a second.");
+                    theme::pill(ui, tr("Game running"), theme::GOOD).on_hover_text(tr("Saved changes go live in the game within a second."));
                 } else if folder {
                     theme::pill(ui, "Game closed", theme::FAINT);
                 }
@@ -436,22 +438,22 @@ impl App {
         }
         egui::Modal::new(egui::Id::new("confirm-close")).show(ctx, |ui| {
             ui.set_width(380.0);
-            ui.label(RichText::new("Save your changes?").size(18.0).strong());
+            ui.label(RichText::new(tr("Save your changes?")).size(18.0).strong());
             ui.add_space(4.0);
-            ui.label(theme::muted("Your bindings have changes that aren't in truekeys.ini yet."));
+            ui.label(theme::muted(tr("Your bindings have changes that aren't in truekeys.ini yet.")));
             ui.add_space(14.0);
             ui.horizontal(|ui| {
-                if ui.add(theme::primary("Save and close")).clicked() {
+                if ui.add(theme::primary(tr("Save and close"))).clicked() {
                     self.bindings.save(&mut self.shared);
                     self.closing = true;
                     self.confirm_close = false;
                 }
-                if ui.button("Close without saving").clicked() {
+                if ui.button(tr("Close without saving")).clicked() {
                     self.closing = true;
                     self.confirm_close = false;
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                 }
-                if ui.button("Keep editing").clicked() {
+                if ui.button(tr("Keep editing")).clicked() {
                     self.confirm_close = false;
                 }
             });

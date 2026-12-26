@@ -99,10 +99,9 @@ static DELETE: AtomicU64 = AtomicU64::new(0);
 static PANEL: AtomicBool = AtomicBool::new(false);
 static POINTER: Mutex<(f32, f32)> = Mutex::new((0.0, 0.0));
 static POINTER_MOVE: Mutex<(i32, i32)> = Mutex::new((0, 0));
-/// Until when (ms) truekeys sees the middle / back / forward button, the up / down arrow: [shop].
+/// Until when (ms) truekeys sees the middle button ([shop]), the forward one ([radio]), the up / down arrow.
 static SHOP: AtomicU64 = AtomicU64::new(0);
-static TAB_LEFT: AtomicU64 = AtomicU64::new(0);
-static TAB_RIGHT: AtomicU64 = AtomicU64::new(0);
+static RAIL_DOWN: AtomicU64 = AtomicU64::new(0);
 static UP: AtomicU64 = AtomicU64::new(0);
 static DOWN: AtomicU64 = AtomicU64::new(0);
 /// The wheel's key (Home) and the click on what it points at.
@@ -207,8 +206,7 @@ unsafe extern "system" fn key_state(vk: i32) -> i16 {
         1 | 2 if KEEP.load(Ordering::Relaxed) & vk as u8 != 0 => 0,
         1 => shown(&CLICK),
         4 => shown(&SHOP),
-        5 => shown(&TAB_LEFT),
-        6 => shown(&TAB_RIGHT),
+        6 => shown(&RAIL_DOWN),
         0x26 => shown(&UP),
         0x28 => shown(&DOWN),
         0x24 if HOME.load(Ordering::Relaxed) => i16::MIN,
@@ -222,7 +220,6 @@ unsafe extern "system" fn key_state(vk: i32) -> i16 {
 const PRESS_MS: u64 = 100;
 /// One press of a key in a shop.
 const KEY_MS: u64 = 70;
-const TAB_KEY_MS: u64 = 45;
 fn press(key: &AtomicU64) {
     press_for(key, PRESS_MS);
 }
@@ -401,7 +398,7 @@ fn watch() {
     let mut list = list::List::default();
     let mut panel = panel::Panel::default();
     let (mut panel_was, mut panel_speed) = (false, None);
-    let (mut rows, mut tabs, mut left_was) = (panel::Rows::default(), panel::Tabs::default(), false);
+    let (mut rows, mut left_was) = (panel::Rows::default(), false);
     let mut phone_was = false;
     let mut notches_was = 0;
     let mut keys_were = [false; 13];
@@ -461,11 +458,9 @@ fn watch() {
             for f in [&hover::PANEL_CLICK, &hover::PANEL_TAKE] {
                 f.store(false, Ordering::Relaxed);
             }
-            hover::PANEL_TAB.store(0, Ordering::Relaxed);
-            hover::PANEL_FAST.store(false, Ordering::Relaxed);
             hover::PANEL_TURN.store(0, Ordering::Relaxed);
             hover::PANEL_STEP.store(0, Ordering::Relaxed);
-            (rows, tabs) = Default::default();
+            rows = Default::default();
             hover::PANEL_WHEEL.store(setting(&settings(), "shop_wheel", 100), Ordering::Relaxed);
             panel_speed = (!off("shop_pointer")).then(|| setting(&settings(), "pointer_speed", 100) as f32 / 100.0);
             let _ = POINTER_MOVE.lock().map(|mut m| *m = (0, 0));
@@ -515,16 +510,6 @@ fn watch() {
             if hover::PANEL_TAKE.swap(false, Ordering::Relaxed) {
                 press_for(&DELETE, KEY_MS);
             }
-            let tab = |n: &AtomicUsize| n.load(Ordering::Relaxed).checked_sub(1);
-            let to = tab(&hover::PANEL_TAB);
-            if to.is_some() {
-                hover::PANEL_TAB.store(0, Ordering::Relaxed);
-                log(&format!("shop / wardrobe: tab {to:?} clicked, {:?} is on", tab(&hover::PANEL_TAB_ON)));
-            }
-            if let Some(right) = tabs.step(to, tab(&hover::PANEL_TAB_ON), hover::PANEL_LIST.load(Ordering::Relaxed), now) {
-                press_for(if right { &TAB_RIGHT } else { &TAB_LEFT }, TAB_KEY_MS);
-            }
-            hover::PANEL_FAST.store(tabs.busy(), Ordering::Relaxed);
             if let Some(up) = rows.step(hover::PANEL_STEP.swap(0, Ordering::Relaxed), now, 260) {
                 press_for(if up { &UP } else { &DOWN }, KEY_MS);
             }
@@ -802,7 +787,7 @@ unsafe extern "system" fn hook(handle: isize, command: u32, data: *mut u8, size:
     match step {
         Step::Up => press(&INSERT),
         // Mouse5, not End: that brings [panel] in, whose Q would let go of the radio's.
-        Step::Down => press(&TAB_RIGHT),
+        Step::Down => press(&RAIL_DOWN),
         Step::Left | Step::Right => station(step == Step::Left),
     }
     if !LOGGED[mode as usize].swap(true, Ordering::Relaxed) {

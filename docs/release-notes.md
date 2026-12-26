@@ -1,3 +1,12 @@
+New in 1.0.4:
+
+- **The fixes from truekeys 0.6.3** are in. Most are for hosts other than Darner, which has a truekeys of its own built
+  in: VODKA started by another launcher, no more punches at bins and trunks, the knife and throwables, the map, stats
+  and gym. See [its notes](https://github.com/FiveNine/truekeys/releases/tag/v0.6.3). Its translations aren't in.
+- **G says yes in Company Cars.** It is still the horn.
+- **Categories in shops and the wardrobe are on Q and E only.** Clicking them with the mouse is gone.
+- **Safer updates:** your own key changes are kept in more cases.
+
 New in 1.0.3: tidier wording in the key settings file. The controls are the same as in 1.0.2.
 
 New in 1.0.2:
@@ -11,7 +20,7 @@ New in 1.0.1:
 - **Back is left Ctrl again** outside the phone, as in truekeys: hold it to leave the wardrobe, shops and the like.
   Backspace still goes back on the phone and in its camera.
 - **The arrow keys work in the Game / Load list.**
-- **Mouse pointer in shops and the wardrobe:** point, left click to select (tabs too), right click to go back, wheel to scroll.
+- **Mouse pointer in shops and the wardrobe:** point, left click to select, right click to go back, wheel to scroll.
 - **Space is the select key again**, and the prompts show it. Enter works too.
 - **The phone's prompt shows the up arrow.** N works too.
 - **No numpad needed:** in the air W / S tilt, Space goes up and left Shift down. The digger's arm and leaning on a

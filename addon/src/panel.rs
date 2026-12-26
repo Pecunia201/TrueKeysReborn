@@ -50,50 +50,6 @@ impl Rows {
     }
 }
 
-/// A tab clicked: the game's own next / previous tab key, until that one is on.
-#[derive(Default)]
-pub struct Tabs {
-    want: Option<usize>,
-    /// The tab and the list that were up at the last press, and when that was.
-    pressed: Option<(usize, u64, u64)>,
-}
-
-/// The tab's list is changed by the game apart from the tab, for each press of the key: a press before
-/// that has happened could be lost to it. Known to be enough without a look at the list.
-const TAB_MS: u64 = 160;
-/// The key down and up again.
-const TAB_LEAST_MS: u64 = 80;
-
-impl Tabs {
-    /// `on` = the tab that is on now, `list` = which list is up (0: none). Returns the key to press: the next one (to the right)?
-    pub fn step(&mut self, clicked: Option<usize>, on: Option<usize>, list: u64, now: u64) -> Option<bool> {
-        if clicked.is_some() {
-            (self.want, self.pressed) = (clicked, None);
-        }
-        let (Some(want), Some(on)) = (self.want, on) else { return None };
-        if want == on {
-            self.want = None;
-            return None;
-        }
-        if let Some((from, old, at)) = self.pressed {
-            let since = now.saturating_sub(at);
-            if from == on && since > 700 {
-                self.want = None; // no answer: left at that
-                return None;
-            }
-            let there = list != 0 && list != old && since >= TAB_LEAST_MS;
-            if from == on || !there && since < TAB_MS {
-                return None;
-            }
-        }
-        self.pressed = Some((on, list, now));
-        Some(want > on)
-    }
-    pub fn busy(&self) -> bool {
-        self.want.is_some()
-    }
-}
-
 /// The smallest box the pointer is in. Boxes: x, y, width, height.
 pub fn under(boxes: &[[f32; 4]], (x, y): (f32, f32)) -> Option<usize> {
     let has = |b: &[f32; 4]| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3];
@@ -126,25 +82,6 @@ mod tests {
         assert_eq!((r.step(0, 1250, 250), r.step(0, 1600, 250)), (Some(true), None));
         // The other way counts at once; a fine wheel's small steps add up to a notch.
         assert_eq!((r.step(60, 1700, 250), r.step(-60, 1710, 250), r.step(-60, 1720, 250)), (None, None, Some(false)));
-    }
-
-    #[test]
-    fn a_clicked_tab_is_reached_key_by_key() {
-        let mut t = Tabs::default();
-        assert_eq!(t.step(None, Some(0), 7, 1000), None);
-        assert_eq!((t.step(Some(2), Some(0), 7, 1000), t.step(None, Some(0), 7, 1100)), (Some(true), None));
-        assert_eq!((t.step(None, None, 7, 1150), t.step(None, Some(1), 7, 1200)), (None, Some(true)));
-        assert_eq!((t.step(None, Some(2), 7, 1400), t.step(None, Some(2), 7, 9000)), (None, None));
-        assert_eq!(t.step(Some(0), Some(2), 7, 9100), Some(false));
-        assert_eq!((t.step(None, Some(2), 7, 9900), t.step(None, Some(1), 7, 9950)), (None, None), "no answer: given up");
-        // As soon as the new list is up, but not while there is none.
-        let mut t = Tabs::default();
-        assert_eq!(t.step(Some(3), Some(0), 7, 1000), Some(true));
-        assert_eq!((t.step(None, Some(1), 0, 1090), t.step(None, Some(1), 8, 1100)), (None, Some(true)));
-        assert_eq!((t.step(None, Some(2), 9, 1150), t.step(None, Some(2), 9, 1185)), (None, Some(true)));
-        assert!(t.busy() && t.step(None, Some(3), 9, 1200).is_none() && !t.busy());
-        let mut t = Tabs::default();
-        assert_eq!(t.step(Some(1), Some(1), 7, 9960), None);
     }
 
     #[test]

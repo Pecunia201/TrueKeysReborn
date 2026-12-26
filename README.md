@@ -127,7 +127,7 @@ These differ from truekeys. The rest is as in [its README](README-truekeys.md#us
 | **Minimap** | Tap left Alt, or down arrow |
 | **Map** | W A S D, equally fast at any zoom |
 | **Menus** | Arrow keys and Enter too. A cursor of its own |
-| **Shops, wardrobe** | Point with the mouse. Left click selects, on the tabs too, right click goes back, the wheel scrolls |
+| **Shops, wardrobe** | Point with the mouse. Left click selects, right click goes back, the wheel scrolls. Q / E: categories |
 | **Leave a shop, wardrobe and the like** | Left Ctrl or right click, held where the game asks for it, as in truekeys |
 | **Helicopter** | W / S: forward / back. A / D: turn. Space / left Shift: up / down. J / L: sideways |
 | **Plane** | W / S: nose down / up. A / D: bank. Space / left Shift: faster / slower |

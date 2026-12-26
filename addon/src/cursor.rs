@@ -3,7 +3,6 @@
 //! host keeps the Windows cursor hidden (shops, the wardrobe).
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
-use std::sync::Mutex;
 use std::time::Duration;
 
 /// The arrow, its tip first; 1 = the picture's side.
@@ -59,20 +58,6 @@ pub fn picture(side: usize, premultiplied: bool) -> Vec<u8> {
     out
 }
 
-/// The light on a tab that is pointed at: a pale patch leaning as the tabs do, as `picture`.
-pub fn patch(w: usize, h: usize) -> Vec<u8> {
-    let lean = h as f32 * 0.17;
-    let mut out = Vec::with_capacity(w * h * 4);
-    for y in 0..h {
-        let left = lean * (1.0 - (y as f32 + 0.5) / h as f32);
-        for x in 0..w {
-            let at = x as f32 + 0.5;
-            let inside = (at - left + 0.5).min(left + w as f32 - lean - at + 0.5).clamp(0.0, 1.0);
-            out.extend([(56.0 * inside) as u8; 4]); // white, a good fifth of it
-        }
-    }
-    out
-}
 
 /// Its side for a game picture this high.
 fn side(height: i32) -> usize {
@@ -165,14 +150,6 @@ static OVER: AtomicUsize = AtomicUsize::new(0);
 static AT: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 static STARTED: AtomicBool = AtomicBool::new(false);
 
-/// The tab to light: x, y, width, height in shares of the picture.
-static LIGHT: Mutex<Option<[f32; 4]>> = Mutex::new(None);
-pub fn light(at: Option<[f32; 4]>) {
-    if let Ok(mut l) = LIGHT.lock() {
-        *l = at;
-    }
-}
-
 pub fn move_to((x, y): (f32, f32)) {
     AT[0].store(x.to_bits(), Ordering::Relaxed);
     AT[1].store(y.to_bits(), Ordering::Relaxed);
@@ -190,11 +167,10 @@ unsafe fn run() {
     let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
     // Topmost, no taskbar button, layered, click-through, never active; a popup.
     let make = || CreateWindowExW(0x0808_00A8, class.as_ptr(), std::ptr::null(), 0x8000_0000, 0, 0, 1, 1, 0, 0, 0, 0);
-    let (w, light) = (make(), make());
+    let w = make();
     if w == 0 {
         return;
     }
-    let mut lit: Option<[i32; 4]> = None;
     let (mut shown, mut drawn, mut last) = (false, 0, [i32::MIN; 2]);
     loop {
         let mut msg = [0usize; 6];
@@ -206,8 +182,6 @@ unsafe fn run() {
         if game == 0 || GetClientRect(game, &mut r) == 0 || ClientToScreen(game, &mut o) == 0 {
             if std::mem::replace(&mut shown, false) {
                 ShowWindow(w, 0);
-                ShowWindow(light, 0);
-                lit = None;
             }
             std::thread::sleep(Duration::from_millis(15));
             continue;
@@ -222,24 +196,6 @@ unsafe fn run() {
             // Topmost; size kept, not activated, shown.
             SetWindowPos(w, -1, at[0], at[1], 0, 0, 0x0001 | 0x0010 | 0x0040);
             (shown, last) = (true, at);
-        }
-        let tab = LIGHT.lock().ok().and_then(|l| *l).map(|t| {
-            let px = |share: f32, i: usize| (share * r[2 + i % 2] as f32).round() as i32;
-            [o[0] + px(t[0], 0), o[1] + px(t[1], 1), px(t[2], 0), px(t[3], 1)]
-        });
-        let tab = tab.filter(|t| light != 0 && (4..4000).contains(&t[2]) && (4..1000).contains(&t[3]));
-        if tab != lit {
-            match tab {
-                Some([x, y, wide, high]) => {
-                    if lit.is_none_or(|l| l[2..] != [wide, high]) {
-                        draw(light, wide as usize, high as usize, &patch(wide as usize, high as usize));
-                    }
-                    // Right under the cursor's window.
-                    SetWindowPos(light, w as isize, x, y, 0, 0, 0x0001 | 0x0010 | 0x0040);
-                }
-                None => drop(ShowWindow(light, 0)),
-            }
-            lit = tab;
         }
         // Once per picture on the screen.
         if DwmFlush() != 0 {
@@ -283,14 +239,6 @@ mod tests {
         assert_eq!(at(0.02, 0.9)[3], 0);
         // Premultiplied: no colour above its alpha.
         assert!(picture(34, true).chunks(4).all(|c| c[..3].iter().all(|&v| v <= c[3])));
-    }
-
-    #[test]
-    fn the_patch_leans_and_is_see_through() {
-        let p = patch(100, 40);
-        let at = |x: usize, y: usize| p[(y * 100 + x) * 4 + 3];
-        assert_eq!((at(0, 0), at(99, 39), at(50, 20)), (0, 0, 56));
-        assert!(at(99, 0) > 40 && at(0, 39) > 40);
     }
 
     #[test]

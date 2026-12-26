@@ -1066,15 +1066,8 @@ fn moved(base: usize, d: (i32, i32), now: u64, counts: i32, note: &mut dyn FnMut
 pub static PANEL_ITEMS: AtomicUsize = AtomicUsize::new(0);
 /// The left button went down: the next look takes what is under the pointer, nothing beside it.
 pub static PANEL_CLICK: AtomicBool = AtomicBool::new(false);
-/// Its answer: the item under it has the focus, accept it / this tab (from 1) was clicked.
+/// Its answer: the item under it has the focus, accept it.
 pub static PANEL_TAKE: AtomicBool = AtomicBool::new(false);
-pub static PANEL_TAB: AtomicUsize = AtomicUsize::new(0);
-/// The tab that is on, from 1; 0: no tabs.
-pub static PANEL_TAB_ON: AtomicUsize = AtomicUsize::new(0);
-/// Which list is up, as a number made of its items; 0: none (yet). It changes a moment after the tab.
-pub static PANEL_LIST: AtomicU64 = AtomicU64::new(0);
-/// On the way to a clicked tab: a look at every picture.
-pub static PANEL_FAST: AtomicBool = AtomicBool::new(false);
 /// The wheel's turns (120 a notch, more than 0 = up), how far one goes (percent of a row), and what is
 /// left of them for the arrow keys: a list that does not scroll in a frame known here.
 pub static PANEL_TURN: AtomicI32 = AtomicI32::new(0);
@@ -1193,7 +1186,7 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
     let h = guard.get_or_insert_with(PanelHover::default);
     let moved = h.at != at;
     let click = PANEL_CLICK.load(Ordering::Relaxed);
-    if !moved && !click && PANEL_TURN.load(Ordering::Relaxed) == 0 && !PANEL_FAST.load(Ordering::Relaxed) && now.saturating_sub(h.looked) < PANEL_MS {
+    if !moved && !click && PANEL_TURN.load(Ordering::Relaxed) == 0 && now.saturating_sub(h.looked) < PANEL_MS {
         return;
     }
     h.looked = now;
@@ -1201,17 +1194,15 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
     if screen != h.screen || h.since == 0 {
         // Where the pointer rests as a screen opens picks nothing.
         (h.screen, h.since, h.last, h.at, h.kept, h.bar) = (screen, now.max(1), None, at, None, (0, 0));
-        crate::cursor::light(None);
         (h.after, h.vain) = (false, 0);
         h.flags.clear();
-        PANEL_TAB_ON.store(0, Ordering::Relaxed);
     }
     PANEL_CLICK.store(false, Ordering::Relaxed);
     if now.saturating_sub(h.since) < STEADY_MS {
         return;
     }
     let mut all: Vec<(Found, (f32, f32))> = Vec::new();
-    let mut tops: Vec<(usize, (f32, f32), [f32; 4])> = Vec::new();
+    let mut tops: Vec<(usize, (f32, f32))> = Vec::new();
     for &(o, mgr) in &roots {
         // The screen this one is on: the pointer in its measure.
         let mut top = widget_of(o).unwrap_or(0);
@@ -1224,7 +1215,7 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
         }
         let Some([x, y, w, high]) = bounds(base, top) else { continue };
         let point = (x + at.0 * w, y + at.1 * high);
-        tops.push((top, point, [x, y, w, high]));
+        tops.push((top, point));
         let mut found = Vec::new();
         for any in [false, true] {
             if found.is_empty() {
@@ -1252,17 +1243,12 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
         }
         up = next;
     }
-    let tab_at = tops.iter().find(|(top, ..)| *top == up).map(|t| (t.1, t.2));
+    let tab_at = tops.iter().find(|(top, ..)| *top == up).map(|t| t.1);
     let tabs = if tab_at.is_some() { tabs_in(base, h.bar.0) } else { Vec::new() };
-    let mut on = (0..tabs.len()).filter(|&i| r32(tabs[i] + TAB_ON) == 1);
-    let on_now = on.next().filter(|_| on.next().is_none()).map_or(0, |i| i + 1);
-    PANEL_TAB_ON.store(on_now, Ordering::Relaxed);
-    let list = all.iter().fold(all.len() as u64, |n, (f, _)| n.wrapping_mul(0x100_0000_01B3) ^ f.own as u64);
-    PANEL_LIST.store(list, Ordering::Relaxed);
     let flags: Vec<u32> = tabs.iter().map(|w| r32(w + TAB_ON)).collect();
     if flags != h.flags && h.told < 40 {
         h.told += 1;
-        note(format!("shop / wardrobe: tab {on_now} of {} is on {flags:?}", tabs.len()));
+        note(format!("shop / wardrobe: tabs {flags:?}"));
     }
     if flags != h.flags {
         h.kept = None; // another list
@@ -1298,19 +1284,12 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
             }
         }
     }
-    // The tabs lie over rows that are scrolled away under them.
-    crate::cursor::light(None);
-    if let Some((p, of)) = tab_at {
+    // The tabs lie over rows that are scrolled away under them: nothing is picked there. They are the
+    // keys' (Q / E).
+    if let Some(p) = tab_at {
         let boxes: Vec<[f32; 4]> = tabs.iter().map(|&w| bounds(base, w).filter(|_| visible(base, w)).unwrap_or([0.0; 4])).collect();
-        if let Some(i) = crate::panel::under(&boxes, p) {
+        if crate::panel::under(&boxes, p).is_some() {
             (h.at, h.last, h.after) = (at, None, false);
-            if i + 1 != on_now {
-                let b = boxes[i];
-                crate::cursor::light(Some([(b[0] - of[0]) / of[2], (b[1] - of[1]) / of[3], b[2] / of[2], b[3] / of[3]]));
-            }
-            if click {
-                PANEL_TAB.store(i + 1, Ordering::Relaxed);
-            }
             return;
         }
     }
@@ -1754,7 +1733,7 @@ mod tests {
             d(part + 0x14, 50f32.to_bits());
             keep(base, 1960);
             assert_eq!(of(), 50.0);
-            // Tabs, over a row: a click is theirs.
+            // Tabs, over a row: a click there does nothing.
             let bar = widget(base, &[0, 1, 2].map(|i| widget(base, &[], [1500.0 + 100.0 * i as f32, 500.0, 80.0, 40.0])), [1490.0, 490.0, 320.0, 60.0]);
             for (i, t) in children(bar, 32).into_iter().enumerate() {
                 p(t, base + TAB);
@@ -1764,7 +1743,7 @@ mod tests {
             ASKED.store(-9, Ordering::Relaxed);
             PANEL_CLICK.store(true, Ordering::Relaxed);
             point(0.72, 0.05, 9000);
-            assert_eq!((PANEL_ITEMS.load(Ordering::Relaxed), PANEL_TAB_ON.load(Ordering::Relaxed), PANEL_TAB.swap(0, Ordering::Relaxed)), (15, 2, 3));
+            assert_eq!(PANEL_ITEMS.load(Ordering::Relaxed), 15);
             assert_eq!((ASKED.load(Ordering::Relaxed), PANEL_TAKE.load(Ordering::Relaxed)), (-9, false));
             d(picture + 0x16C, 0);
             p(frame + 0x70, 0);

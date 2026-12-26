@@ -38,6 +38,18 @@ pub enum GameControl {
     Unknown,
 }
 
+impl ActionInfo {
+    pub fn display_label(&self) -> &str {
+        &self.label
+    }
+    pub fn display_purpose(&self) -> &str {
+        &self.purpose
+    }
+    pub fn display_context(&self) -> &str {
+        &self.context
+    }
+}
+
 static TABLE: &str = include_str!("../../../data/actions.tsv");
 static LABELS: &str = include_str!("actions.tsv");
 
@@ -96,8 +108,9 @@ pub fn find(name: &str) -> Option<&'static ActionInfo> {
     static BY_NAME: OnceLock<BTreeMap<String, usize>> = OnceLock::new();
     static BY_INDEX: OnceLock<BTreeMap<u16, usize>> = OnceLock::new();
     let map = BY_NAME.get_or_init(|| all().iter().enumerate().map(|(i, a)| (a.name.to_ascii_uppercase(), i)).collect());
-    let key = name.trim().trim_start_matches("INPUT_").to_ascii_uppercase();
-    if let Some(&i) = map.get(&key) {
+    let name = name.trim().to_ascii_uppercase();
+    let key = name.strip_prefix("INPUT_").unwrap_or(&name);
+    if let Some(&i) = map.get(key) {
         return Some(&all()[i]);
     }
     let index = key.strip_prefix("ID_").and_then(|h| u16::from_str_radix(h, 16).ok())?;
@@ -107,31 +120,46 @@ pub fn find(name: &str) -> Option<&'static ActionInfo> {
 
 /// The readable label of an action word (`ATTACK`, `ID_2A6`), when the catalogue knows it.
 pub fn label_of(name: &str) -> Option<&'static str> {
-    find(name).map(|a| a.label.as_str())
+    find(name).map(ActionInfo::display_label)
 }
 
 /// Actions matching `query` (label, name or purpose; every word must match), the ones that work
 /// in one of `contexts` first.
 pub fn search(query: &str, contexts: &[&str]) -> Vec<&'static ActionInfo> {
-    let words: Vec<String> = query.split_whitespace().map(str::to_ascii_lowercase).collect();
+    // Accept the same names as find(), including INPUT_X and the numerical
+    // alias of an action that now has a name. Keep partial label searches.
+    let words: Vec<_> = query.split_whitespace().map(|word| {
+        (word.to_lowercase(), find(word).map(|a| a.index))
+    }).collect();
     let mut hits: Vec<(u8, &ActionInfo)> = all()
         .iter()
         .filter(|a| {
             let hay = format!("{} {} {} {}", a.label, a.name, a.purpose, a.context).to_ascii_lowercase();
-            words.iter().all(|w| hay.contains(w.as_str()))
+            words.iter().all(|(w, index)| *index == Some(a.index) || hay.contains(w.as_str()))
         })
         .map(|a| {
             let here = contexts.iter().any(|c| a.context.split([',', ' ', '/']).any(|x| x == *c)) || a.context == "any";
             (if here { 0 } else { 1 } + if a.named { 0 } else { 2 } + if a.control == GameControl::None { 4 } else { 0 }, a)
         })
         .collect();
-    hits.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.label.cmp(&b.1.label)));
+    hits.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.display_label().cmp(b.1.display_label())));
     hits.into_iter().map(|(_, a)| a).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn picker_accepts_names_with_input_prefix_and_index_aliases() {
+        let jump = find("JUMP").unwrap();
+        let id = format!("ID_{:03X}", jump.index);
+        for query in ["INPUT_JUMP", "input_jump", &id] {
+            assert!(search(query, &["foot"]).iter().any(|a| a.index == jump.index), "{query}");
+            assert_eq!(find(query).unwrap().name, jump.name);
+        }
+        assert!(search("ID_FFFF", &["foot"]).is_empty());
+    }
 
     #[test]
     fn the_table_loads_and_finds_names() {
