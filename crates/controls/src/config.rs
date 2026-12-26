@@ -1632,14 +1632,46 @@ WheelUp = SNIPER_ZOOM_IN_SECONDARY
         assert!(c.keybind.iter().any(|(a, k)| a == "PHONE_NOTIFICATION_REJECT" && *k == vk("Backspace")));
         for state in ["foot", "car", "heli", "passenger"] {
             let plain = c.chain(state, false);
-            assert_eq!(keys(&plain, "End"), [vk("LCtrl")]);
-            assert_eq!(keys(&plain, "Up"), [vk("N")], "the phone");
+            assert!(keys(&plain, "Delete").is_empty(), "the game's own delete, no back");
+            assert_eq!((keys(&plain, "Up"), keys(&plain, "N")), (vec![], vec![vk("Up")]), "the phone");
             let (with, on) = c.with_held_layers(plain, &[], &[vk("Insert")]);
             assert_eq!(on, ["addon"]);
-            for (key, is) in [("Up", "W"), ("Down", "S"), ("Left", "A"), ("Right", "D"), ("End", "N"), ("Delete", "Backspace")] {
+            for (key, is) in [("Up", "W"), ("Down", "S"), ("Left", "A"), ("Right", "D"), ("End", "Up"), ("Delete", "Backspace"), ("Enter", "Space")] {
                 assert_eq!(keys(&with, key), [vk(is)], "{state} {key}");
             }
         }
         assert_eq!(keys(&c.chain("menu", false), "Backspace"), [vk("LCtrl")]);
+        // The phone's own key is the up arrow, which its prompts show.
+        let on: Vec<u16> = c.keybind.iter().filter(|(a, _)| a == "PHONE").map(|&(_, k)| k).collect();
+        assert_eq!(on, [vk("Up")]);
+        // Accept is Space, for the game (and so its prompts) too; Enter as well, but it is no jump.
+        for action in ["GAME_MENU_ACCEPT", "FRONTEND_ACCEPT", "MAP_MENU_ACCEPT", "PHONE_NOTIFICATION_ACCEPT"] {
+            let on: Vec<u16> = c.keybind.iter().filter(|(a, _)| a == action).map(|&(_, k)| k).collect();
+            assert_eq!(on, [vk("Space")], "{action}");
+        }
+        assert_eq!((keys(&c.chain("menu", false), "Enter"), keys(&c.chain("menu", false), "Mouse1")), (vec![vk("Space")], vec![vk("Space")]));
+        let foot = c.with_layer(c.chain("foot", false), "melee");
+        assert!(keys(&foot, "Enter").is_empty());
+        assert_eq!(keys(&c.with_held_layers(foot.clone(), &[], &[vk("Insert")]).0, "Enter"), [vk("Space")]);
+        let (panel, on) = c.with_held_layers(foot, &[], &[vk("End")]);
+        assert_eq!(on, ["panel"]);
+        // The keys it holds reach the game too: nothing on them that its screens listen to (Page Up
+        // and Page Down zoom the map).
+        for key in ["Insert", "End"] {
+            let on: Vec<&str> = c.keybind.iter().filter(|(_, k)| *k == vk(key)).map(|(a, _)| a.as_str()).collect();
+            assert!(on.is_empty(), "{key}: {on:?}");
+        }
+        for (key, is) in [("Enter", "Space"), ("Mouse1", "Space"), ("WheelUp", "Up"), ("WheelDown", "Down"), ("Delete", "LCtrl"), ("Mouse2", "LCtrl")] {
+            assert_eq!(keys(&panel, key), [vk(is)], "{key}");
+        }
+        // With the pointer out: the left button and the wheel do nothing by themselves.
+        let (shop, on) = c.with_held_layers(c.chain("foot", false), &[], &[vk("End"), vk("Mouse3")]);
+        assert_eq!(on, ["panel", "shop"]);
+        for key in ["Mouse1", "WheelUp", "WheelDown"] {
+            assert!(c.lookup(&shop, vk(key)).is_some_and(|t| t.is_empty()), "{key}");
+        }
+        for (key, is) in [("Delete", "Space"), ("Mouse4", "F13"), ("Mouse5", "E"), ("Mouse2", "LCtrl"), ("Enter", "Space")] {
+            assert_eq!(keys(&shop, key), [vk(is)], "{key}");
+        }
     }
 }

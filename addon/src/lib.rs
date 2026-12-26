@@ -5,6 +5,7 @@
 //! - Weapon wheel: letting go of Tab takes what the mouse points at.
 //! - Phone: the app or message the mouse moves to is picked at once (hover.rs), by key presses
 //!   where there is no list; left Ctrl puts it away.
+//! - Shops, the wardrobe: a pointer, the left button takes what it is on, the wheel scrolls.
 //! - World map: W A S D move it as fast on the screen at any zoom.
 //!
 //! In the game, two calls and a table entry of its menus lead through hover.rs, as they do through
@@ -25,6 +26,8 @@ pub mod map;
 pub mod phone;
 pub mod pointer;
 pub mod camera;
+pub mod cursor;
+pub mod panel;
 pub mod steps;
 pub mod truekeys;
 pub mod wheel;
@@ -46,6 +49,7 @@ extern "system" {
     fn GetModuleHandleW(name: *const u16) -> usize;
     fn GetProcAddress(module: usize, name: *const u8) -> usize;
     fn VirtualProtect(at: *mut c_void, size: usize, protect: u32, old: *mut u32) -> i32;
+    fn GetModuleHandleExW(flags: u32, name: *const c_void, module: *mut usize) -> i32;
     fn GetModuleFileNameW(module: usize, out: *mut u16, size: u32) -> u32;
     fn GetTickCount64() -> u64;
     fn GetCurrentProcessId() -> u32;
@@ -82,13 +86,27 @@ static OURS_Y: AtomicI32 = AtomicI32::new(0);
 
 static ORIGINAL: AtomicUsize = AtomicUsize::new(0);
 static SELF: AtomicUsize = AtomicUsize::new(0);
-/// What the mouse is for: 0 the game, 1 radio, 2 characters, 3 the phone, 4 nothing for a moment.
+/// What the mouse is for: 0 the game, 1 radio, 2 characters, 3 the phone, 4 nothing for a moment,
+/// 5 the pointer in a shop or the wardrobe.
 static MODE: AtomicU8 = AtomicU8::new(0);
 static WINDOW: AtomicUsize = AtomicUsize::new(0);
-/// Until when (ms) truekeys sees the Insert / End / Delete key down.
+/// Until when (ms) truekeys sees the Insert / End / Delete key down. It hands such a key on to the
+/// game as well, if [native] has an action on it: only keys whose action no screen here reads.
 static INSERT: AtomicU64 = AtomicU64::new(0);
 static END: AtomicU64 = AtomicU64::new(0);
 static DELETE: AtomicU64 = AtomicU64::new(0);
+/// Whether such a screen may be up (hover.rs looks for its items), the pointer, movement for it.
+static PANEL: AtomicBool = AtomicBool::new(false);
+static POINTER: Mutex<(f32, f32)> = Mutex::new((0.0, 0.0));
+static POINTER_MOVE: Mutex<(i32, i32)> = Mutex::new((0, 0));
+/// The wheel's turns there (120 a notch, more than 0 = up).
+static TURNED: AtomicI32 = AtomicI32::new(0);
+/// Until when (ms) truekeys sees the middle / back / forward button, the up / down arrow: [shop].
+static SHOP: AtomicU64 = AtomicU64::new(0);
+static TAB_LEFT: AtomicU64 = AtomicU64::new(0);
+static TAB_RIGHT: AtomicU64 = AtomicU64::new(0);
+static UP: AtomicU64 = AtomicU64::new(0);
+static DOWN: AtomicU64 = AtomicU64::new(0);
 /// The wheel's key (Home) and the click on what it points at.
 static HOME: AtomicBool = AtomicBool::new(false);
 static CLICK: AtomicU64 = AtomicU64::new(0);
@@ -153,6 +171,15 @@ fn phone_motion() -> Option<((i32, i32), u64, i32)> {
     ((x, y) != (0, 0) || hover::due(now)).then(|| ((x, y), now, PHONE_COUNTS.load(Ordering::Relaxed)))
 }
 
+/// The pointer in a shop or the wardrobe, while one is up, and now.
+fn panel_pointer() -> Option<((f32, f32), u64)> {
+    if !PANEL.load(Ordering::Acquire) {
+        return None;
+    }
+    // SAFETY: a plain query.
+    Some((*POINTER.lock().ok()?, unsafe { GetTickCount64() }))
+}
+
 /// Movement for the phone's own keys, one step at a time (phone.rs).
 fn phone_keys(x: i32, y: i32) {
     if let Ok(mut p) = PHONE_KEYS.lock() {
@@ -181,6 +208,11 @@ unsafe extern "system" fn key_state(vk: i32) -> i16 {
     match vk {
         1 | 2 if KEEP.load(Ordering::Relaxed) & vk as u8 != 0 => 0,
         1 => shown(&CLICK),
+        4 => shown(&SHOP),
+        5 => shown(&TAB_LEFT),
+        6 => shown(&TAB_RIGHT),
+        0x26 => shown(&UP),
+        0x28 => shown(&DOWN),
         0x24 if HOME.load(Ordering::Relaxed) => i16::MIN,
         0x2D => shown(&INSERT),
         0x23 => shown(&END),
@@ -190,6 +222,8 @@ unsafe extern "system" fn key_state(vk: i32) -> i16 {
 }
 
 const PRESS_MS: u64 = 100;
+/// One press of a key in a shop.
+const KEY_MS: u64 = 70;
 fn press(key: &AtomicU64) {
     press_for(key, PRESS_MS);
 }
@@ -226,6 +260,11 @@ pub unsafe extern "system" fn radio_mouse_attach(api: *const addon_api::AddonApi
             raw.store(hook as *const () as usize, Ordering::Release);
             log("the mouse: through truekeys");
         }
+    }
+    let mut module = 0;
+    // By an address in it, without holding on to it.
+    if GetModuleHandleExW(6, (*api).frame.cast(), &mut module) != 0 {
+        take_cursor(module);
     }
     GAME.store((*api).game, Ordering::Release);
     if let Ok(mut a) = ATTACHED.lock() {
@@ -264,6 +303,8 @@ impl Finder {
             if !unsafe { take_keys(base) } {
                 log("truekeys' key look-up not found: Tab opens no weapon wheel (Home does), no calls or tabs by mouse");
             }
+            // SAFETY: as above.
+            unsafe { take_cursor(base) };
             let t = TrueKeys::within(base);
             log(if t.is_some() {
                 "truekeys found in darner_native.dll"
@@ -290,6 +331,8 @@ impl Finder {
                 if !unsafe { take_keys(m) } {
                     log("truekeys' key look-up not found: Tab opens no weapon wheel (Home does)");
                 }
+                // SAFETY: as above.
+                unsafe { take_cursor(m) };
                 log("truekeys found, built into this host");
                 quick_checks(Some(t));
                 return Some(Some(t));
@@ -304,6 +347,24 @@ unsafe fn take_keys(module: usize) -> bool {
     let user32: Vec<u16> = "user32.dll\0".encode_utf16().collect();
     let real = GetProcAddress(GetModuleHandleW(user32.as_ptr()), c"GetAsyncKeyState".as_ptr().cast());
     tk::redirect_keys(module, real, key_state as *const () as usize)
+}
+
+/// Has the truekeys in the module show the cursor from here in menus.
+unsafe fn take_cursor(module: usize) {
+    if off("cursor") {
+        cursor::OFF.store(true, Ordering::Relaxed);
+        return;
+    }
+    let user32: Vec<u16> = "user32.dll\0".encode_utf16().collect();
+    let real = GetProcAddress(GetModuleHandleW(user32.as_ptr()), c"LoadCursorW".as_ptr().cast());
+    if !tk::redirect(module, b"LoadCursorW", real, cursor::load as *const () as usize) {
+        log("menus keep the Windows cursor: truekeys' look-up of it was not found");
+    }
+}
+
+/// Whether radio-mouse.ini says `name = off`.
+fn off(name: &str) -> bool {
+    settings().lines().filter_map(|l| l.split('#').next()?.split_once('=')).any(|(k, v)| k.trim() == name && v.trim() == "off")
 }
 
 /// Whether the module is one of Windows' own (no use looking in there).
@@ -339,6 +400,9 @@ fn watch() {
     let mut wheel = Wheel::default();
     let mut back_was = false;
     let mut list = list::List::default();
+    let mut panel = panel::Panel::default();
+    let (mut panel_was, mut panel_speed, mut row_ms) = (false, None, 0);
+    let (mut rows, mut tabs, mut left_was) = (panel::Rows::default(), panel::Tabs::default(), false);
     let mut phone_was = false;
     let mut notches_was = 0;
     let mut keys_were = [false; 13];
@@ -384,20 +448,85 @@ fn watch() {
         let phone_up = hwnd != 0 && t.is_some_and(TrueKeys::phone_up);
         let calling = t.is_some_and(|t| t.read(tk::PHONE_REJECT, 5) && tk::PLAY.iter().any(|&id| t.read(id, 5)));
         let phone = phone_up && !calling;
+        // A shop, the wardrobe: the game reads a list's keys and nothing of play.
+        let shop = t.is_some_and(|t| {
+            [tk::GAME_MENU_ACCEPT, tk::GAME_MENU_CANCEL, tk::GAME_MENU_UP, tk::GAME_MENU_DOWN].iter().all(|&id| t.read(id, 5))
+                && !tk::PLAY.iter().any(|&id| t.read(id, 5))
+        });
+        let shop = panel.update(hwnd != 0 && !phone_up && shop, now);
+        if shop && !panel_was {
+            hover::PANEL_ITEMS.store(0, Ordering::Relaxed);
+            for f in [&hover::PANEL_CLICK, &hover::PANEL_TAKE] {
+                f.store(false, Ordering::Relaxed);
+            }
+            hover::PANEL_TAB.store(0, Ordering::Relaxed);
+            TURNED.store(0, Ordering::Relaxed);
+            (rows, tabs) = Default::default();
+            row_ms = setting(&settings(), "shop_row_ms", 260) as u64;
+            panel_speed = (!off("shop_pointer")).then(|| setting(&settings(), "pointer_speed", 100) as f32 / 100.0);
+            let _ = POINTER_MOVE.lock().map(|mut m| *m = (0, 0));
+        }
+        panel_was = shop;
+        PANEL.store(shop && panel_speed.is_some(), Ordering::Release);
+        // Only over something to point at.
+        let pointing = shop && panel_speed.is_some() && hover::PANEL_ITEMS.load(Ordering::Relaxed) > 0;
         MODE.store(
             match mode {
                 _ if picking.rest => 4,
                 Some(Mode::Radio) => 1,
                 Some(Mode::Switch) => 2,
                 None if phone => 3,
+                None if pointing => 5,
                 None => 0,
             },
             Ordering::Release,
         );
+        if let Some(speed) = panel_speed.filter(|_| pointing) {
+            let by = POINTER_MOVE.lock().map(|mut m| std::mem::take(&mut *m)).unwrap_or_default();
+            let mut r = [0; 4];
+            // SAFETY: room for a RECT.
+            let aspect = if unsafe { GetClientRect(hwnd, &mut r) } != 0 && r[3] > 0 { r[2] as f32 / r[3] as f32 } else { 16.0 / 9.0 };
+            panel.shift(by, speed, aspect);
+        }
+        if let Ok(mut p) = POINTER.lock() {
+            *p = panel.at;
+        }
+        cursor::move_to(panel.at);
+        cursor::show(if pointing && !cursor::OFF.load(Ordering::Relaxed) { hwnd } else { 0 });
+        // Enter accepts there and on the phone; with the pointer the left button and the wheel are the
+        // list's ([panel] in truekeys.ini).
+        if phone || shop {
+            press(&END);
+        }
+        let left = down(1);
+        let clicked = !std::mem::replace(&mut left_was, left) && left;
+        if pointing {
+            // The left button and the wheel are the pointer's: truekeys gets keys for them ([shop]).
+            press(&SHOP);
+            if clicked {
+                hover::PANEL_CLICK.store(true, Ordering::Relaxed);
+            }
+            if hover::PANEL_TAKE.swap(false, Ordering::Relaxed) {
+                press_for(&DELETE, KEY_MS);
+            }
+            let tab = |n: &AtomicUsize| n.load(Ordering::Relaxed).checked_sub(1);
+            let to = tab(&hover::PANEL_TAB);
+            if to.is_some() {
+                hover::PANEL_TAB.store(0, Ordering::Relaxed);
+                log(&format!("shop / wardrobe: tab {to:?} clicked, {:?} is on", tab(&hover::PANEL_TAB_ON)));
+            }
+            if let Some(right) = tabs.step(to, tab(&hover::PANEL_TAB_ON), now) {
+                press_for(if right { &TAB_RIGHT } else { &TAB_LEFT }, KEY_MS);
+            }
+            if let Some(up) = rows.step(TURNED.swap(0, Ordering::Relaxed), now, row_ms) {
+                press_for(if up { &UP } else { &DOWN }, KEY_MS);
+            }
+        }
         // Backspace is back on the phone only; everywhere else that is Ctrl.
         let back = down(0x08);
         if !std::mem::replace(&mut back_was, back) && back && phone {
             press(&END);
+            press(&DELETE);
         }
         if t.is_some() {
             hover.step(now);
@@ -422,6 +551,9 @@ fn watch() {
             if up != dn {
                 hover::went(if up { -1 } else { 1 }, now);
             }
+        }
+        if pointing && (wheel || used && !down(1)) {
+            hover::panel_keys(now);
         }
         if phone != phone_was || phone && used {
             hover::other_input(now);
@@ -464,9 +596,13 @@ fn watch() {
         }
         // With the camera up the game waits for a picture or back, and nothing to accept.
         let (back, kept) = camera.update(!phone && t.read(tk::VIEWFINDER_TAKE_PHOTO, 5) && t.read(tk::GAME_MENU_CANCEL, 5) && !menu && !t.read(tk::VIEWFINDER_ENTER, 5), down(2) || back, now);
-        KEEP.store(u8::from(keep[0]) | u8::from(keep[1] || kept) << 1, Ordering::Relaxed);
+        // What a click there takes is the pointer's business.
+        let beside = shop;
+        KEEP.store(u8::from(keep[0] || beside) | u8::from(keep[1] || kept) << 1, Ordering::Relaxed);
         if back {
+            // Both, as above: [panel]'s Delete goes back.
             press(&END);
+            press(&DELETE);
             log("camera: back");
         }
         if let Some(p) = pressed {
@@ -718,6 +854,9 @@ fn packet(data: &mut [u8; 48], handle: isize, mouse: u8, right_button: bool, now
     }
     TRAVEL.fetch_add(u64::from(dx.unsigned_abs()) + u64::from(dy.unsigned_abs()), Ordering::Relaxed);
     NOTCHES.fetch_add(u64::from(notch), Ordering::Relaxed);
+    if notch && mouse == 5 {
+        TURNED.fetch_add(i32::from(i16::from_le_bytes([data[30], data[31]])), Ordering::Relaxed);
+    }
     if notch && mouse == 3 {
         // The wheel's own number: more than 0 = away from the user, up.
         hover::went(-i32::from(i16::from_le_bytes([data[30], data[31]])), now);
@@ -727,6 +866,12 @@ fn packet(data: &mut [u8; 48], handle: isize, mouse: u8, right_button: bool, now
         3 => {
             if let Ok(mut p) = PHONE.lock() {
                 *p = (p.0.saturating_add(dx), p.1.saturating_add(dy), if p.2 == 0 { now } else { p.2 });
+            }
+            (0, 0)
+        }
+        5 => {
+            if let Ok(mut p) = POINTER_MOVE.lock() {
+                *p = (p.0.saturating_add(dx), p.1.saturating_add(dy));
             }
             (0, 0)
         }
@@ -822,7 +967,7 @@ mod tests {
 
     #[link(name = "user32")]
     extern "system" {
-        fn CreateWindowExW(ex: u32, class: *const u16, name: *const u16, style: u32, x: i32, y: i32, w: i32, h: i32, parent: isize, menu: usize, inst: usize, p: usize) -> usize;
+        fn CreateWindowExW(ex: u32, class: *const u16, name: *const u16, style: u32, x: i32, y: i32, w: i32, h: i32, parent: usize, menu: usize, inst: usize, p: usize) -> usize;
         fn RegisterRawInputDevices(d: *const RawDevice, n: u32, size: u32) -> i32;
         fn PeekMessageW(msg: *mut [usize; 6], hwnd: usize, from: u32, to: u32, remove: u32) -> i32;
     }
@@ -836,7 +981,7 @@ mod tests {
         assert_eq!((packet(&mut b, 21, 3, false, 50_000), b), (None, mouse(0, 0)));
         let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
         unsafe {
-            let w = CreateWindowExW(0, class.as_ptr(), std::ptr::null(), 0, 0, 0, 0, 0, -3, 0, 0, 0);
+            let w = CreateWindowExW(0, class.as_ptr(), std::ptr::null(), 0, 0, 0, 0, 0, -3isize as usize, 0, 0, 0);
             assert_ne!(w, 0);
             let d = RawDevice { page: 1, usage: 2, flags: 0x100, window: w };
             assert_ne!(RegisterRawInputDevices(&d, 1, size_of::<RawDevice>() as u32), 0);

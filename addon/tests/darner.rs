@@ -55,5 +55,7 @@ fn the_places_are_found() {
         assert!(!t.quick_checks());
         // The key look-up, found by its name.
         assert!(tk::redirect_keys(base, 0x1111, 0x2222) && tk::redirect_keys(base, 0x1111, 0x2222) && !tk::redirect_keys(base, 0x1111, 0x3333));
+        // And the one for the arrow cursor.
+        assert!(tk::redirect(base, b"LoadCursorW", 0x1111, 0x2222) && !tk::redirect(base, b"LoadCursorX", 0x1111, 0x2222));
     }
 }

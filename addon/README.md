@@ -6,6 +6,7 @@ The add-on. What it does and how to install it: [the README](../README.md).
 |---|---|
 | `src/lib.rs` | start-up, the raw mouse, the thread that watches the keys, the settings file |
 | `src/hover.rs` | the phone: picking items and scrolling, in the game's own menus |
+| `src/panel.rs`, `cursor.rs` | shops and the wardrobe: the pointer there, and the cursor's picture |
 | `src/truekeys.rs`, `find.rs` | truekeys' variables, and how they are found |
 | `src/steps.rs`, `phone.rs`, `wheel.rs`, `call.rs`, `camera.rs`, `map.rs`, `keys.rs`, `pointer.rs` | the rules for each menu, without Windows: most tests are here |
 | `config/` | `radio-mouse.ini` and the `truekeys.ini` that goes with it |

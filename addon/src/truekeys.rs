@@ -16,6 +16,8 @@ pub const FRONTEND_NAV_UP: usize = 0x19E;
 pub const FRONTEND_NAV_DOWN: usize = 0x19F;
 pub const GAME_MENU_ACCEPT: usize = 0x1A9;
 pub const GAME_MENU_CANCEL: usize = 0x1AA;
+pub const GAME_MENU_UP: usize = 0x1AD;
+pub const GAME_MENU_DOWN: usize = 0x1AE;
 pub const VIEWFINDER_ENTER: usize = 0x2E;
 pub const VIEWFINDER_TAKE_PHOTO: usize = 0x2F;
 pub const QUICK_USE: usize = 0x30C; // HUD_QUICK_SELECT_QUICK_USE_RDOWN: the weapon wheel, the radio
@@ -134,9 +136,14 @@ impl TrueKeys {
     }
 }
 
-/// Has truekeys ask `ours` for the keys instead of `real`. Works with any build: host::os keeps the
-/// function in a static { "user32.dll", 10, "GetAsyncKeyState", 16, address (0 until first used) }.
+/// Has truekeys ask `ours` for the keys instead of `real`.
 pub unsafe fn redirect_keys(base: usize, real: usize, ours: usize) -> bool {
+    redirect(base, b"GetAsyncKeyState", real, ours)
+}
+
+/// Has truekeys call `ours` instead of user32's function `name` (at `real`). Works with any build:
+/// host::os keeps it in a static { "user32.dll", 10, name, its length, address (0 until first used) }.
+pub unsafe fn redirect(base: usize, name: &[u8], real: usize, ours: usize) -> bool {
     let u16_at = |at: usize| usize::from((at as *const u16).read_unaligned());
     let u32_at = |at: usize| (at as *const u32).read_unaligned() as usize;
     let pe = base + u32_at(base + 0x3C);
@@ -154,7 +161,7 @@ pub unsafe fn redirect_keys(base: usize, real: usize, ours: usize) -> bool {
         let start = base + u32_at(s + 12);
         for at in (start..start + u32_at(s + 8).saturating_sub(40)).step_by(8) {
             let word = |i: usize| ((at + 8 * i) as *const usize).read();
-            if word(1) != 10 || word(3) != 16 || !is(at + 16, b"GetAsyncKeyState") || !is(at, b"user32.dll") {
+            if word(1) != 10 || word(3) != name.len() || !is(at + 16, name) || !is(at, b"user32.dll") {
                 continue;
             }
             let cell = &*((at + 32) as *const AtomicUsize);

@@ -1,8 +1,12 @@
-Two fixes to 1.0.0:
+What's new since 1.0.0:
 
 - **Back is left Ctrl again** outside the phone, as in truekeys: hold it to leave the wardrobe, shops and the like.
   Backspace still goes back on the phone and in its camera.
 - **The arrow keys work in the Game / Load list.**
+- **Mouse pointer in shops and the wardrobe:** point, left click to select (tabs too), right click to go back, wheel to scroll.
+- **Space is the select key again**, and the prompts show it. Enter works too.
+- **The phone's prompt shows the up arrow.** N works too.
+- **A cursor of its own** in menus. `cursor = off` in `radio-mouse.ini` brings back the Windows one.
 
 **Updating:** run the new `truekeys.exe` and install again. Your own key changes are kept.
 

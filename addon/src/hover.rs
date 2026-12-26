@@ -55,6 +55,9 @@ const PROCESS_FOCUS: [usize; 2] = [0x0232_E580, 0x02A2_8670];
 const SET_TARGET: [usize; 2] = [0x0232_F300, 0x02A2_8820];
 const ROW_HIGHLIGHT: usize = 0x061A_0F90;
 const ICON_HIGHLIGHT: usize = 0x061A_7660;
+/// A tab in the bar over a shop's or the wardrobe's list, and where it says that it is the one on.
+const TAB: usize = 0x0631_4590;
+const TAB_ON: usize = 0x1D8;
 pub const PROLOGUES: [(usize, [u8; 8]); 20] = [
     (CONTENT, [0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x8B]),
     (AT_PATH, [0xE9, 0x0B, 0x00, 0x00, 0x00, 0xCC, 0xCC, 0xCC]),
@@ -803,11 +806,9 @@ pub enum Done {
     Keys(i32, i32),
 }
 
-/// The phone is up and the mouse moved. `note` gets a line about each new screen.
-fn moved(base: usize, d: (i32, i32), now: u64, counts: i32, note: &mut dyn FnMut(String)) -> Done {
-    let Ok(mut guard) = HOVER.lock() else { return Done::Keys(d.0, d.1) };
-    let h = guard.get_or_insert_with(Hover::default);
-    let (mut found, mut screen, mut all) = (Vec::new(), 0u64, Vec::new());
+/// The screens of every UI system, and what tells them from others.
+fn all_screens(base: usize) -> (Vec<(usize, bool)>, u64) {
+    let (mut all, mut screen) = (Vec::new(), 0u64);
     for slot in &SYSTEMS {
         let ui = slot.load(Ordering::Relaxed);
         if ui == 0 {
@@ -821,6 +822,15 @@ fn moved(base: usize, d: (i32, i32), now: u64, counts: i32, note: &mut dyn FnMut
         screen = screen.rotate_left(21) ^ sig;
         all.extend(roots);
     }
+    (all, screen)
+}
+
+/// The phone is up and the mouse moved. `note` gets a line about each new screen.
+fn moved(base: usize, d: (i32, i32), now: u64, counts: i32, note: &mut dyn FnMut(String)) -> Done {
+    let Ok(mut guard) = HOVER.lock() else { return Done::Keys(d.0, d.1) };
+    let h = guard.get_or_insert_with(Hover::default);
+    let mut found = Vec::new();
+    let (all, screen) = all_screens(base);
     for any in [false, true] {
         if found.len() < 2 {
             found.clear();
@@ -1050,6 +1060,202 @@ fn moved(base: usize, d: (i32, i32), now: u64, counts: i32, note: &mut dyn FnMut
     }
 }
 
+// --- Shops and the wardrobe: a pointer that shows ---------------------------------------------------
+
+/// How many things can be picked on the screen, tabs too.
+pub static PANEL_ITEMS: AtomicUsize = AtomicUsize::new(0);
+/// The left button went down: the next look takes what is under the pointer, nothing beside it.
+pub static PANEL_CLICK: AtomicBool = AtomicBool::new(false);
+/// Its answer: the item under it has the focus, accept it / this tab (from 1) was clicked.
+pub static PANEL_TAKE: AtomicBool = AtomicBool::new(false);
+pub static PANEL_TAB: AtomicUsize = AtomicUsize::new(0);
+/// The tab that is on, from 1; 0: no tabs.
+pub static PANEL_TAB_ON: AtomicUsize = AtomicUsize::new(0);
+/// The list scrolled because of a pick: the next one waits this long, or it would run to the end
+/// under a pointer that rests on the last row.
+const PANEL_SCROLL_MS: u64 = 450;
+/// After the wheel or a key the pointer picks nothing for this long.
+const PANEL_REST_MS: u64 = 400;
+/// Looked at this often without movement: lists change under the pointer.
+const PANEL_MS: u64 = 80;
+
+#[derive(Default)]
+struct PanelHover {
+    screen: u64,
+    since: u64,
+    at: (f32, f32),
+    looked: u64,
+    last: Option<Act>,
+    /// The last pick, where it was (y) and when.
+    went: Option<(Act, f32, u64)>,
+    rest: u64,
+    /// The bar of tabs, and when it was looked for.
+    bar: (usize, u64),
+    told: u32,
+}
+static PANEL: Mutex<Option<PanelHover>> = Mutex::new(None);
+
+/// The tabs in `bar`; none if it is no bar of tabs.
+fn tabs_in(base: usize, bar: usize) -> Vec<usize> {
+    let all = if obj(base, bar) { children(bar, 32) } else { Vec::new() };
+    if all.len() > 1 && all.iter().all(|&w| ptr(w) && r64(w) == base + TAB) { all } else { Vec::new() }
+}
+
+/// The bar of tabs somewhere under `top`.
+fn find_bar(base: usize, top: usize) -> Option<usize> {
+    let mut open = vec![top];
+    for _ in 0..1500 {
+        let w = open.pop()?;
+        if !tabs_in(base, w).is_empty() {
+            return Some(w);
+        }
+        open.extend(children(w, 64).into_iter().filter(|&c| obj(base, c)));
+    }
+    None
+}
+
+/// Shops and the wardrobe are up, the pointer at `at` (0..1 of the picture): what is under it gets the
+/// focus, once the pointer moves.
+fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
+    let Ok(mut guard) = PANEL.lock() else { return };
+    let h = guard.get_or_insert_with(PanelHover::default);
+    let moved = h.at != at;
+    let click = PANEL_CLICK.load(Ordering::Relaxed);
+    if !moved && !click && now.saturating_sub(h.looked) < PANEL_MS {
+        return;
+    }
+    h.looked = now;
+    let (roots, screen) = all_screens(base);
+    if screen != h.screen || h.since == 0 {
+        // Where the pointer rests as a screen opens picks nothing.
+        (h.screen, h.since, h.last, h.at, h.went, h.bar) = (screen, now.max(1), None, at, None, (0, 0));
+        PANEL_TAB_ON.store(0, Ordering::Relaxed);
+    }
+    PANEL_CLICK.store(false, Ordering::Relaxed);
+    if now.saturating_sub(h.since) < STEADY_MS {
+        return;
+    }
+    let mut all: Vec<(Found, (f32, f32))> = Vec::new();
+    let look = tabs_in(base, h.bar.0).is_empty() && now.saturating_sub(h.bar.1) >= 500;
+    if look {
+        h.bar = (0, now);
+    }
+    let mut tab_at = None;
+    for &(o, mgr) in &roots {
+        // The screen this one is on: the pointer in its measure.
+        let mut top = widget_of(o).unwrap_or(0);
+        for _ in 0..33 {
+            let next = r64(top + 0x70);
+            if next == 0 || next == top || !obj(base, next) {
+                break;
+            }
+            top = next;
+        }
+        let Some([x, y, w, high]) = bounds(base, top) else { continue };
+        let point = (x + at.0 * w, y + at.1 * high);
+        if look && h.bar.0 == 0 {
+            h.bar.0 = find_bar(base, top).unwrap_or(0);
+        }
+        // Its topmost widget is this screen's: the pointer in the tabs' measure.
+        let mut up = h.bar.0;
+        for _ in 0..33 {
+            let next = r64(up + 0x70);
+            if next == 0 || next == up || !obj(base, next) {
+                break;
+            }
+            up = next;
+        }
+        if h.bar.0 != 0 && up == top {
+            tab_at = Some(point);
+        }
+        let mut found = Vec::new();
+        for any in [false, true] {
+            if found.is_empty() {
+                tree(base, o, o, mgr, any, 0, &mut found);
+            }
+        }
+        all.extend(found.into_iter().map(|f| (f, point)));
+    }
+    let tabs = if tab_at.is_some() { tabs_in(base, h.bar.0) } else { Vec::new() };
+    let mut on = (0..tabs.len()).filter(|&i| r32(tabs[i] + TAB_ON) == 1);
+    let on_now = on.next().filter(|_| on.next().is_none()).map_or(0, |i| i + 1);
+    if PANEL_TAB_ON.swap(on_now, Ordering::Relaxed) != on_now && h.told < 40 {
+        h.told += 1;
+        note(format!("shop / wardrobe: tab {on_now} of {} is on", tabs.len()));
+    }
+    let count = all.len() + tabs.len();
+    if PANEL_ITEMS.swap(count, Ordering::Relaxed) != count && h.told < 40 {
+        h.told += 1;
+        let first: Vec<String> = all.iter().take(4).map(|(f, _)| format!("{:.0},{:.0} {:.0}x{:.0}", f.item.x, f.item.y, f.item.w, f.item.h)).collect();
+        note(format!("shop / wardrobe: {} items, pointer {:?}: {}", all.len(), all.first().map(|a| a.1), first.join(" | ")));
+        if all.is_empty() {
+            for &(o, mgr) in &roots {
+                describe(base, o, mgr, 0, note);
+            }
+        }
+    }
+    // The tabs lie over rows that are scrolled away under them.
+    if let Some(p) = tab_at {
+        let boxes: Vec<[f32; 4]> = tabs.iter().map(|&w| bounds(base, w).filter(|_| visible(base, w)).unwrap_or([0.0; 4])).collect();
+        if let Some(i) = crate::panel::under(&boxes, p) {
+            (h.at, h.last) = (at, None);
+            if click {
+                PANEL_TAB.store(i + 1, Ordering::Relaxed);
+            }
+            return;
+        }
+    }
+    // Within the frame it scrolls in: rows further on lie under other things.
+    let seen = |f: &Found, (x, y): (f32, f32)| frames(base, f.own).into_iter().filter_map(|w| bounds(base, w)).all(|b| crate::panel::under(&[b], (x, y)).is_some());
+    let mut on: Vec<(usize, f32)> = (0..all.len())
+        .filter(|&i| {
+            let Item { x, y, w, h } = all[i].0.item;
+            crate::panel::under(&[[x - w / 2.0, y - h / 2.0, w, h]], all[i].1).is_some() && seen(&all[i].0, all[i].1)
+        })
+        .map(|i| (i, all[i].0.item.w * all[i].0.item.h))
+        .collect();
+    on.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let Some(&(i, _)) = on.first() else {
+        h.at = at;
+        h.last = None;
+        return;
+    };
+    let f = &all[i].0;
+    if !click && now < h.rest {
+        h.at = at;
+        return;
+    }
+    if (moved || click) && h.last != Some(f.act) {
+        // Still to come (h.at stays) while the list moves because of the last one.
+        let scrolled = |(act, y, _): &(Act, f32, u64)| all.iter().any(|(f, _)| f.act == *act && (f.item.y - y).abs() > 2.0);
+        if !click && h.went.as_ref().is_some_and(|w| now.saturating_sub(w.2) < PANEL_SCROLL_MS && scrolled(w)) {
+            return;
+        }
+        h.last = Some(f.act);
+        h.went = Some((f.act, f.item.y, now));
+        let there = matches!(f.act, Act::Row { root, list, id, mgr: false, .. } if r32(list + list_at(false).0) as i32 == id && focused(base, root) == Some(list));
+        if !there {
+            PICKS.fetch_add(1, Ordering::Relaxed);
+            // SAFETY: on the UI's thread (frame), objects found this moment.
+            unsafe { pick(base, f.act, f.own) };
+        }
+    }
+    h.at = at;
+    if click {
+        PANEL_TAKE.store(true, Ordering::Relaxed);
+    }
+}
+
+/// The keys or the wheel moved on: the next movement picks again, even the same item.
+pub fn panel_keys(now: u64) {
+    if let Ok(mut g) = PANEL.lock() {
+        if let Some(h) = g.as_mut() {
+            h.last = None;
+            h.rest = now + PANEL_REST_MS;
+        }
+    }
+}
+
 // --- Getting onto the UI's thread -------------------------------------------------------------------
 
 unsafe extern "system" fn message(this: usize, a: usize, b: usize, c: usize) -> usize {
@@ -1065,6 +1271,8 @@ unsafe extern "system" fn frame(job: usize) {
         if let Done::Keys(x, y) = moved(BASE.load(Ordering::Acquire), d, now, counts, &mut |l| crate::note(&l)) {
             crate::phone_keys(x, y);
         }
+    } else if let Some((at, now)) = crate::panel_pointer() {
+        panel(BASE.load(Ordering::Acquire), at, now, &mut |l| crate::note(&l));
     }
     std::mem::transmute::<usize, unsafe extern "system" fn(usize)>(NEXT_FRAME.load(Ordering::Acquire))(job);
 }
@@ -1386,6 +1594,49 @@ mod tests {
             }
             assert_eq!(FRAMES.load(Ordering::Relaxed), 2, "truekeys' own work goes on");
 
+            // A pointer over them, as in the wardrobe: the picture is the grid's topmost widget.
+            let mut lines = Vec::new();
+            let mut point = |x, y, now| panel(base, (x, y), now, &mut |l| lines.push(l));
+            point(0.5, 0.5, 100);
+            point(0.5, 0.5, 300);
+            assert_eq!(ASKED.load(Ordering::Relaxed), -9, "resting picks nothing");
+            assert_eq!(PANEL_ITEMS.load(Ordering::Relaxed), 12);
+            point(0.72, 0.4, 310); // x 1720, y 682: right column, second row
+            assert_eq!((ASKED.load(Ordering::Relaxed), PANEL_TAKE.load(Ordering::Relaxed)), (5, false));
+            PANEL_CLICK.store(true, Ordering::Relaxed);
+            point(0.31, 0.5, 320); // between two columns
+            assert!(!PANEL_TAKE.load(Ordering::Relaxed) && !PANEL_CLICK.load(Ordering::Relaxed), "a click beside takes nothing");
+            // After the wheel the pointer waits; a click takes what is under it all the same.
+            panel_keys(330);
+            point(0.72, 0.1, 340);
+            assert_eq!(ASKED.load(Ordering::Relaxed), 5);
+            PANEL_CLICK.store(true, Ordering::Relaxed);
+            point(0.72, 0.1, 350);
+            assert_eq!((ASKED.load(Ordering::Relaxed), PANEL_TAKE.swap(false, Ordering::Relaxed)), (2, true));
+            // The list scrolled because of a pick: the row that comes under the pointer has to wait.
+            let down = |by: f32| (0..12).for_each(|i| d(apps[i] + 0x204, (500.0 + 120.0 * (i / 3) as f32 - by).to_bits()));
+            down(120.0);
+            point(0.72, 0.11, 740);
+            assert_eq!(ASKED.load(Ordering::Relaxed), 2);
+            point(0.72, 0.11, 830);
+            assert_eq!(ASKED.load(Ordering::Relaxed), 5, "then it is picked, moved or not");
+            down(0.0);
+            // Tabs, over a row: a click is theirs.
+            let bar = widget(base, &[0, 1, 2].map(|i| widget(base, &[], [1500.0 + 100.0 * i as f32, 500.0, 80.0, 40.0])), [1490.0, 490.0, 320.0, 60.0]);
+            for (i, t) in children(bar, 32).into_iter().enumerate() {
+                p(t, base + TAB);
+                d(t + TAB_ON, u32::from(i == 1));
+            }
+            let picture = widget(base, &[frame, bar], [1490.0, 490.0, 320.0, 480.0]);
+            ASKED.store(-9, Ordering::Relaxed);
+            PANEL_CLICK.store(true, Ordering::Relaxed);
+            point(0.72, 0.05, 1400);
+            assert_eq!((PANEL_ITEMS.load(Ordering::Relaxed), PANEL_TAB_ON.load(Ordering::Relaxed), PANEL_TAB.swap(0, Ordering::Relaxed)), (15, 2, 3));
+            assert_eq!((ASKED.load(Ordering::Relaxed), PANEL_TAKE.load(Ordering::Relaxed)), (-9, false));
+            d(picture + 0x16C, 0);
+            p(frame + 0x70, 0);
+            d(node + 0x19C, 0);
+            ASKED.store(-9, Ordering::Relaxed);
             let mut lines = Vec::new();
             let mut go = |dx, dy, now| moved(base, (dx, dy), now, 60, &mut |l| lines.push(l));
             assert_eq!(go(5, 5, 1000), Done::Used);
