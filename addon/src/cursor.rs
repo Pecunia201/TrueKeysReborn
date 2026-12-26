@@ -7,11 +7,9 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 /// The arrow, its tip first; 1 = the picture's side.
-const SHAPE: [(f32, f32); 7] = [(0.10, 0.03), (0.10, 0.80), (0.26, 0.65), (0.38, 0.95), (0.49, 0.90), (0.37, 0.61), (0.58, 0.59)];
-const EDGE: f32 = 0.022; // the light line inside its outline
-const SHADE: f32 = 0.04; // the soft dark one around it
-const FROM: [f32; 3] = [92.0, 36.0, 130.0]; // dark purple at the tip ...
-const TO: [f32; 3] = [52.0, 18.0, 92.0]; // ... to darker
+const SHAPE: [(f32, f32); 4] = [(0.08, 0.06), (0.36, 0.90), (0.50, 0.53), (0.87, 0.39)];
+const SHADE: f32 = 0.06; // the soft dark one around it
+const GREY: f32 = 212.0;
 
 /// How far a point is from the outline: below 0 inside.
 fn distance(x: f32, y: f32) -> f32 {
@@ -40,13 +38,10 @@ pub fn picture(side: usize, premultiplied: bool) -> Vec<u8> {
                 let at = |p: usize, k: usize| (p as f32 + (k as f32 + 0.5) / N as f32) / side as f32;
                 let (x, y) = (at(px, s % N), at(py, s / N));
                 let d = distance(x, y);
-                let (rgb, a) = if d < -EDGE {
-                    let t = ((x + y) / 1.1).clamp(0.0, 1.0);
-                    (std::array::from_fn(|i| FROM[i] + (TO[i] - FROM[i]) * t), 1.0)
-                } else if d <= 0.0 {
-                    ([226.0, 214.0, 240.0], 1.0)
+                let (rgb, a) = if d <= 0.0 {
+                    ([GREY; 3], 1.0)
                 } else {
-                    ([12.0; 3], 0.4 * (1.0 - d / SHADE).max(0.0))
+                    ([12.0; 3], 0.6 * (1.0 - d / SHADE).max(0.0))
                 };
                 for i in 0..3 {
                     sum[i] += rgb[i] * a;
@@ -81,7 +76,7 @@ pub fn patch(w: usize, h: usize) -> Vec<u8> {
 
 /// Its side for a game picture this high.
 fn side(height: i32) -> usize {
-    (height.max(0) as usize * 38 / 1080).clamp(24, 96)
+    (height.max(0) as usize * 26 / 1080).clamp(18, 80)
 }
 fn tip(side: usize) -> i32 {
     (SHAPE[0].0 * side as f32) as i32
@@ -280,14 +275,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_arrow_is_coloured_inside_white_at_its_line_and_clear_around() {
+    fn the_arrow_is_grey_and_clear_around() {
         let p = picture(64, false);
         let at = |x: f32, y: f32| { let i = ((y * 64.0) as usize * 64 + (x * 64.0) as usize) * 4; [p[i + 2], p[i + 1], p[i], p[i + 3]] };
-        let [r, g, b, a] = at(0.22, 0.45);
-        assert!(b > r && r > g && a == 255, "{r} {g} {b} {a}");
+        assert_eq!(at(0.36, 0.45), [212, 212, 212, 255]);
         assert_eq!(at(0.95, 0.95)[3], 0);
         assert_eq!(at(0.02, 0.9)[3], 0);
-        assert!(at(0.112, 0.4)[..3].iter().all(|&v| v > 150), "its line {:?}", at(0.112, 0.4));
         // Premultiplied: no colour above its alpha.
         assert!(picture(34, true).chunks(4).all(|c| c[..3].iter().all(|&v| v <= c[3])));
     }

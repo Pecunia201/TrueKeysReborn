@@ -58,7 +58,14 @@ const ICON_HIGHLIGHT: usize = 0x061A_7660;
 /// A tab in the bar over a shop's or the wardrobe's list, and where it says that it is the one on.
 const TAB: usize = 0x0631_4590;
 const TAB_ON: usize = 0x1D8;
-pub const PROLOGUES: [(usize, [u8; 8]); 20] = [
+/// The control around that bar, the number of the tab that is on in it, whether it is changing (2), and
+/// what goes to a tab (control, number, forward).
+const TABS: usize = 0x0631_49A0;
+const TABS_NOW: usize = 0x33C;
+const TABS_STATE: usize = 0x34D;
+const SELECT_TAB: usize = 0x02A2_EB70;
+pub const PROLOGUES: [(usize, [u8; 8]); 21] = [
+    (SELECT_TAB, [0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC]),
     (CONTENT, [0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x8B]),
     (AT_PATH, [0xE9, 0x0B, 0x00, 0x00, 0x00, 0xCC, 0xCC, 0xCC]),
     (SCROLL_PART, [0x56, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x89, 0xCE]),
@@ -684,7 +691,7 @@ fn focused(base: usize, root: usize) -> Option<usize> {
 }
 
 /// # Safety
-/// On the UI's thread, with objects just found.
+/// On the UI's thread, with objects just found. `own`: the item's widget to scroll to, 0: nothing scrolls.
 unsafe fn pick(base: usize, act: Act, own: usize) {
     let set = |root: usize, widget: usize, mgr: bool| {
         let f: unsafe extern "system" fn(usize, *const Target, u32) = std::mem::transmute(base + SET_TARGET[usize::from(mgr)]);
@@ -1076,11 +1083,8 @@ pub static PANEL_TAB_ON: AtomicUsize = AtomicUsize::new(0);
 pub static PANEL_TURN: AtomicI32 = AtomicI32::new(0);
 pub static PANEL_WHEEL: AtomicI32 = AtomicI32::new(100);
 pub static PANEL_STEP: AtomicI32 = AtomicI32::new(0);
-/// The list scrolled because of a pick: the next one waits this long, or it would run to the end
-/// under a pointer that rests on the last row.
-const PANEL_SCROLL_MS: u64 = 450;
 /// After the wheel or a key the pointer picks nothing for this long.
-const PANEL_REST_MS: u64 = 400;
+const PANEL_REST_MS: u64 = 120;
 /// Looked at this often without movement: lists change under the pointer.
 const PANEL_MS: u64 = 80;
 
@@ -1091,13 +1095,12 @@ struct PanelHover {
     at: (f32, f32),
     looked: u64,
     last: Option<Act>,
-    /// The last pick, where it was (y) and when.
-    went: Option<(Act, f32, u64)>,
+    kept: Option<Kept>,
+    /// A tab clicked, and when.
+    tab: Option<(usize, u64)>,
     rest: u64,
     /// Scrolled by the wheel: once it rests, what is then under the pointer is picked.
     after: bool,
-    /// Where the wheel sent the list (frame, offset), and when.
-    goal: (usize, f32, u64),
     /// The bar of tabs, when it was looked for and how often in vain.
     bar: (usize, u64),
     vain: u32,
@@ -1130,20 +1133,88 @@ fn find_bar(base: usize, top: usize, rows: &[usize]) -> Result<usize, usize> {
     Err(seen)
 }
 
-/// Sends what scrolls in `frame` to the offset `to`, in the game's own glide; where it will be then.
-fn glide_to(base: usize, frame: usize, to: impl Fn(f32) -> f32) -> Option<f32> {
-    // SAFETY: as in to_top.
-    unsafe {
-        let part = std::mem::transmute::<usize, unsafe extern "system" fn(usize) -> usize>(base + SCROLL_PART)(frame);
-        if !ptr(part) {
+/// The bar's own control, which knows how to go to a tab.
+fn tabs_of(base: usize, bar: usize) -> Option<usize> {
+    let mut w = bar;
+    for _ in 0..4 {
+        w = r64(w + 0x70);
+        if !obj(base, w) {
             return None;
         }
-        let offset = f32::from_bits(r32(part + 0x14));
-        ((frame + GLIDE_FROM) as *mut u64).write_unaligned(r64(part + 0x10) as u64);
-        std::mem::transmute::<usize, unsafe extern "system" fn(usize, f32) -> u8>(base + SET_OFFSET)(part, to(offset).max(0.0));
-        ((frame + GLIDE_END) as *mut u64).write_unaligned(r64(part + 0x10) as u64);
-        std::mem::transmute::<usize, unsafe extern "system" fn(usize, u8)>(base + SCROLLED_TO)(frame, 1);
-        Some(f32::from_bits(r32(part + 0x14)))
+        if r64(w) == base + TABS {
+            return Some(w);
+        }
+    }
+    None
+}
+
+/// Goes to tab `to` at once, as the game does for its next / previous key. False: one is still changing.
+fn go_to_tab(base: usize, control: usize, to: usize) -> bool {
+    if r8(control + TABS_STATE) == 2 {
+        return false;
+    }
+    let on = r32(control + TABS_NOW) as i32;
+    // SAFETY: the game's function (its start checked) on the control known by its vtable, on the UI's
+    // thread, with the number of a tab that is there.
+    unsafe { std::mem::transmute::<usize, unsafe extern "system" fn(usize, i32, u8)>(base + SELECT_TAB)(control, to as i32, u8::from(to as i32 > on)) };
+    true
+}
+
+/// The list while the mouse has it: it stays where it is, whatever is picked in it (the game would keep
+/// the picked one some rows off the edge, and the row under the pointer would be another one), and only
+/// the wheel moves it.
+struct Kept {
+    frame: usize,
+    at: f32,
+    to: f32,
+    when: u64,
+}
+
+impl Kept {
+    fn new(base: usize, frame: usize, now: u64) -> Option<Self> {
+        let at = offset(base, frame)?.1;
+        Some(Self { frame, at, to: at, when: now })
+    }
+    /// One picture further. False: the list is gone.
+    fn step(&mut self, base: usize, now: u64) -> bool {
+        if !visible(base, self.frame) || r64(r64(self.frame) + SCROLL_SLOT) != base + SCROLL_ENTRY {
+            return false;
+        }
+        let dt = now.saturating_sub(std::mem::replace(&mut self.when, now)).min(100) as f32;
+        self.at = if (self.to - self.at).abs() < 1.0 { self.to } else { self.at + (self.to - self.at) * (1.0 - (-dt / 65.0).exp()) };
+        let Some((part, is)) = offset(base, self.frame) else { return false };
+        if (is - self.at).abs() < 0.05 && r32(self.frame + GLIDE_SINCE) == 0 {
+            return true;
+        }
+        // SAFETY: as in to_top, without the game's glide.
+        unsafe {
+            ((self.frame + GLIDE_SINCE) as *mut u32).write_unaligned(0);
+            std::mem::transmute::<usize, unsafe extern "system" fn(usize, f32) -> u8>(base + SET_OFFSET)(part, self.at);
+            ((self.frame + GLIDE_END) as *mut u64).write_unaligned(r64(part + 0x10) as u64);
+            std::mem::transmute::<usize, unsafe extern "system" fn(usize, u8)>(base + SCROLLED_TO)(self.frame, 0);
+        }
+        // Kept within the content: that was the end.
+        let got = f32::from_bits(r32(part + 0x14));
+        if (got - self.at).abs() > 0.5 {
+            (self.at, self.to) = (got, got);
+        }
+        true
+    }
+}
+
+/// What scrolls in `frame`, and how far down it is.
+fn offset(base: usize, frame: usize) -> Option<(usize, f32)> {
+    // SAFETY: the game's function (its start checked) on a frame known by its vtable.
+    let part = unsafe { std::mem::transmute::<usize, unsafe extern "system" fn(usize) -> usize>(base + SCROLL_PART)(frame) };
+    ptr(part).then(|| (part, f32::from_bits(r32(part + 0x14))))
+}
+
+/// Before and after the game's own work of a picture: the list stays with the mouse.
+fn keep(base: usize, now: u64) {
+    let Ok(mut guard) = PANEL.lock() else { return };
+    let Some(h) = guard.as_mut() else { return };
+    if h.kept.as_mut().is_some_and(|k| !k.step(base, now)) {
+        h.kept = None;
     }
 }
 
@@ -1154,16 +1225,16 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
     let h = guard.get_or_insert_with(PanelHover::default);
     let moved = h.at != at;
     let click = PANEL_CLICK.load(Ordering::Relaxed);
-    if !moved && !click && PANEL_TURN.load(Ordering::Relaxed) == 0 && now.saturating_sub(h.looked) < PANEL_MS {
+    if !moved && !click && PANEL_TURN.load(Ordering::Relaxed) == 0 && h.tab.is_none() && now.saturating_sub(h.looked) < PANEL_MS {
         return;
     }
     h.looked = now;
     let (roots, screen) = all_screens(base);
     if screen != h.screen || h.since == 0 {
         // Where the pointer rests as a screen opens picks nothing.
-        (h.screen, h.since, h.last, h.at, h.went, h.bar) = (screen, now.max(1), None, at, None, (0, 0));
+        (h.screen, h.since, h.last, h.at, h.kept, h.bar) = (screen, now.max(1), None, at, None, (0, 0));
         crate::cursor::light(None);
-        (h.after, h.goal, h.vain) = (false, (0, 0.0, 0), 0);
+        (h.after, h.tab, h.vain) = (false, None, 0);
         h.flags.clear();
         PANEL_TAB_ON.store(0, Ordering::Relaxed);
     }
@@ -1223,16 +1294,27 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
         h.told += 1;
         note(format!("shop / wardrobe: tab {on_now} of {} is on {flags:?}", tabs.len()));
     }
+    if flags != h.flags {
+        h.kept = None; // another list
+    }
     h.flags = flags;
+    if let Some((to, since)) = h.tab {
+        let control = tabs_of(base, h.bar.0).filter(|_| to < tabs.len() && to + 1 != on_now && now.saturating_sub(since) < 1500);
+        if control.is_none_or(|c| go_to_tab(base, c, to)) {
+            h.tab = None;
+        }
+        return;
+    }
     // The wheel moves the list, not the choice: each one passed would be put on.
     let turn = PANEL_TURN.swap(0, Ordering::Relaxed);
     if turn != 0 {
         if let Some((frame, row)) = all.iter().find_map(|(f, _)| Some((*frames(base, f.own).first()?, f.item.h))) {
             let by = -(turn as f32) / 120.0 * row * PANEL_WHEEL.load(Ordering::Relaxed) as f32 / 100.0;
-            // From where the last notch sends it, if it is still on its way.
-            let last = Some(h.goal).filter(|g| g.0 == frame && now.saturating_sub(g.2) < 400).map(|g| g.1);
-            if let Some(to) = glide_to(base, frame, |offset| last.unwrap_or(offset) + by) {
-                h.goal = (frame, to, now);
+            if h.kept.as_ref().is_none_or(|k| k.frame != frame) {
+                h.kept = Kept::new(base, frame, now);
+            }
+            if let Some(k) = &mut h.kept {
+                k.to = (k.to + by).max(0.0);
             }
             (h.last, h.after, h.rest) = (None, true, now + PANEL_REST_MS);
         } else if !all.is_empty() {
@@ -1240,6 +1322,9 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
         }
     }
     let count = all.len() + tabs.len();
+    if PANEL_ITEMS.load(Ordering::Relaxed) != count {
+        h.kept = None;
+    }
     if PANEL_ITEMS.swap(count, Ordering::Relaxed) != count && h.told < 40 {
         h.told += 1;
         let first: Vec<String> = all.iter().take(4).map(|(f, _)| format!("{:.0},{:.0} {:.0}x{:.0}", f.item.x, f.item.y, f.item.w, f.item.h)).collect();
@@ -1261,7 +1346,11 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
                 crate::cursor::light(Some([(b[0] - of[0]) / of[2], (b[1] - of[1]) / of[3], b[2] / of[2], b[3] / of[3]]));
             }
             if click {
-                PANEL_TAB.store(i + 1, Ordering::Relaxed);
+                if tabs_of(base, h.bar.0).is_some() {
+                    h.tab = Some((i, now));
+                } else {
+                    PANEL_TAB.store(i + 1, Ordering::Relaxed);
+                }
             }
             return;
         }
@@ -1278,28 +1367,25 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
     on.sort_by(|a, b| a.1.total_cmp(&b.1));
     let Some(&(i, _)) = on.first() else {
         (h.at, h.last) = (at, None);
-        h.after &= now < h.rest;
+        h.after &= now < h.rest || h.kept.as_ref().is_some_and(|k| k.at != k.to);
         return;
     };
     let f = &all[i].0;
-    if !click && now < h.rest {
+    if !click && (now < h.rest || h.kept.as_ref().is_some_and(|k| k.at != k.to)) {
         h.at = at;
         return;
     }
     if (moved || click || h.after) && h.last != Some(f.act) {
-        // Still to come (h.at stays) while the list moves because of the last one.
-        let scrolled = |(act, y, _): &(Act, f32, u64)| all.iter().any(|(f, _)| f.act == *act && (f.item.y - y).abs() > 2.0);
-        if !click && h.went.as_ref().is_some_and(|w| now.saturating_sub(w.2) < PANEL_SCROLL_MS && scrolled(w)) {
-            return;
+        if let Some(&frame) = frames(base, f.own).first().filter(|&&fr| h.kept.as_ref().is_none_or(|k| k.frame != fr)) {
+            h.kept = Kept::new(base, frame, now);
         }
         h.after = false;
         h.last = Some(f.act);
-        h.went = Some((f.act, f.item.y, now));
         let there = matches!(f.act, Act::Row { root, list, id, mgr: false, .. } if r32(list + list_at(false).0) as i32 == id && focused(base, root) == Some(list));
         if !there {
             PICKS.fetch_add(1, Ordering::Relaxed);
             // SAFETY: on the UI's thread (frame), objects found this moment.
-            unsafe { pick(base, f.act, f.own) };
+            unsafe { pick(base, f.act, 0) };
         }
     }
     h.at = at;
@@ -1312,7 +1398,7 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
 pub fn panel_keys(now: u64) {
     if let Ok(mut g) = PANEL.lock() {
         if let Some(h) = g.as_mut() {
-            (h.last, h.after) = (None, false);
+            (h.last, h.after, h.kept) = (None, false, None);
             h.rest = now + PANEL_REST_MS;
         }
     }
@@ -1334,9 +1420,14 @@ unsafe extern "system" fn frame(job: usize) {
             crate::phone_keys(x, y);
         }
     } else if let Some((at, now)) = crate::panel_pointer() {
-        panel(BASE.load(Ordering::Acquire), at, now, &mut |l| crate::note(&l));
+        let base = BASE.load(Ordering::Acquire);
+        panel(base, at, now, &mut |l| crate::note(&l));
+        keep(base, now);
     }
     std::mem::transmute::<usize, unsafe extern "system" fn(usize)>(NEXT_FRAME.load(Ordering::Acquire))(job);
+    if let Some((_, now)) = crate::panel_pointer() {
+        keep(BASE.load(Ordering::Acquire), now);
+    }
 }
 
 pub fn installed() -> bool {
@@ -1480,6 +1571,10 @@ mod tests {
         d(part + 0x14, y.to_bits());
         1
     }
+    static TAB_SET: AtomicUsize = AtomicUsize::new(0);
+    unsafe extern "system" fn t_tab(_: usize, to: i32, forward: u8) {
+        TAB_SET.store(to as usize | usize::from(forward) << 16, Ordering::Relaxed);
+    }
     unsafe extern "system" fn t_applied(frame: usize, _: u8) {
         APPLIED.store(frame, Ordering::Relaxed);
     }
@@ -1598,6 +1693,7 @@ mod tests {
                 (CONTENT, t_content as *const () as usize),
                 (AT_PATH, t_at_path as *const () as usize),
                 (SET_OFFSET, t_offset as *const () as usize),
+                (SELECT_TAB, t_tab as *const () as usize),
                 (SCROLLED_TO, t_applied as *const () as usize),
                 (0x00D0_0000, t_frame as *const () as usize), // truekeys' hook
             ] {
@@ -1657,6 +1753,9 @@ mod tests {
             assert_eq!(FRAMES.load(Ordering::Relaxed), 2, "truekeys' own work goes on");
 
             // A pointer over them, as in the wardrobe: the picture is the grid's topmost widget.
+            let part = block();
+            PART.store(part, Ordering::Relaxed);
+            d(part + 0x14, 200f32.to_bits());
             let mut lines = Vec::new();
             let mut point = |x, y, now| panel(base, (x, y), now, &mut |l| lines.push(l));
             point(0.5, 0.5, 100);
@@ -1675,31 +1774,32 @@ mod tests {
             PANEL_CLICK.store(true, Ordering::Relaxed);
             point(0.72, 0.1, 350);
             assert_eq!((ASKED.load(Ordering::Relaxed), PANEL_TAKE.swap(false, Ordering::Relaxed)), (2, true));
-            // The list scrolled because of a pick: the row that comes under the pointer has to wait.
-            let down = |by: f32| (0..12).for_each(|i| d(apps[i] + 0x204, (500.0 + 120.0 * (i / 3) as f32 - by).to_bits()));
-            down(120.0);
-            point(0.72, 0.11, 740);
-            assert_eq!(ASKED.load(Ordering::Relaxed), 2);
-            point(0.72, 0.11, 830);
-            assert_eq!(ASKED.load(Ordering::Relaxed), 5, "then it is picked, moved or not");
-            down(0.0);
-            // The wheel: the list goes, the choice stays; what is under the pointer once it rests is picked.
-            let part = block();
-            PART.store(part, Ordering::Relaxed);
-            d(part + 0x14, 200f32.to_bits());
+            // Picking leaves the list where it is, also when the game moves it; the wheel moves it, a row a
+            // notch, and what is under the pointer once it rests is picked.
+            let of = || f32::from_bits(r32(part + 0x14));
+            d(part + 0x14, 90f32.to_bits());
+            d(frame + GLIDE_SINCE, 5);
+            keep(base, 360);
+            assert_eq!((of(), r32(frame + GLIDE_SINCE)), (200.0, 0));
             ASKED.store(-9, Ordering::Relaxed);
-            PANEL_TURN.store(-120, Ordering::Relaxed);
-            point(0.72, 0.1, 900);
-            let offset = || f32::from_bits(r32(part + 0x14));
-            assert_eq!((offset(), APPLIED.swap(0, Ordering::Relaxed)), (290.0, frame), "a row further");
-            d(part + 0x14, 230f32.to_bits());
-            PANEL_TURN.store(-120, Ordering::Relaxed);
-            point(0.72, 0.1, 950);
-            assert_eq!((offset(), ASKED.load(Ordering::Relaxed)), (380.0, -9), "on from where the first one goes");
-            point(0.72, 0.1, 1340);
-            assert_eq!(ASKED.load(Ordering::Relaxed), -9);
-            point(0.72, 0.1, 1440);
+            for _ in 0..2 {
+                PANEL_TURN.store(-120, Ordering::Relaxed);
+                point(0.72, 0.1, 900);
+            }
+            keep(base, 930);
+            assert!(of() > 220.0 && of() < 380.0, "on its way: {}", of());
+            point(0.72, 0.1, 1100);
+            assert_eq!(ASKED.load(Ordering::Relaxed), -9, "not while it moves");
+            (0..12).for_each(|i| keep(base, 1130 + 60 * i));
+            assert_eq!(of(), 380.0);
+            d(node + 0x19C, 0);
+            point(0.72, 0.1, 1900);
             assert_eq!((ASKED.load(Ordering::Relaxed), PANEL_STEP.load(Ordering::Relaxed)), (2, 0));
+            // The keys: the list is the game's again.
+            panel_keys(1950);
+            d(part + 0x14, 50f32.to_bits());
+            keep(base, 1960);
+            assert_eq!(of(), 50.0);
             // Tabs, over a row: a click is theirs.
             let bar = widget(base, &[0, 1, 2].map(|i| widget(base, &[], [1500.0 + 100.0 * i as f32, 500.0, 80.0, 40.0])), [1490.0, 490.0, 320.0, 60.0]);
             for (i, t) in children(bar, 32).into_iter().enumerate() {
@@ -1712,6 +1812,19 @@ mod tests {
             point(0.72, 0.05, 9000);
             assert_eq!((PANEL_ITEMS.load(Ordering::Relaxed), PANEL_TAB_ON.load(Ordering::Relaxed), PANEL_TAB.swap(0, Ordering::Relaxed)), (15, 2, 3));
             assert_eq!((ASKED.load(Ordering::Relaxed), PANEL_TAKE.load(Ordering::Relaxed)), (-9, false));
+            // With the game's own control around it: there at once, once no other one is changing.
+            let control = widget(base, &[bar], [1490.0, 490.0, 320.0, 60.0]);
+            p(control, base + TABS);
+            p(control + 0x70, picture);
+            d(control + TABS_NOW, 1);
+            *((control + TABS_STATE) as *mut u8) = 2;
+            PANEL_CLICK.store(true, Ordering::Relaxed);
+            point(0.72, 0.05, 9100);
+            point(0.72, 0.05, 9110);
+            assert_eq!(TAB_SET.load(Ordering::Relaxed), 0);
+            *((control + TABS_STATE) as *mut u8) = 1;
+            point(0.72, 0.05, 9120);
+            assert_eq!((TAB_SET.load(Ordering::Relaxed), PANEL_TAB.load(Ordering::Relaxed)), (0x1_0002, 0));
             d(picture + 0x16C, 0);
             p(frame + 0x70, 0);
             d(node + 0x19C, 0);

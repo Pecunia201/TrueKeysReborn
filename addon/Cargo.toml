@@ -2,7 +2,7 @@
 # own workspace (as installer/ is): it uses Rust's standard library, the runtime doesn't.
 [package]
 name = "radio-mouse"
-version = "0.24.0"
+version = "0.25.0"
 edition = "2021"
 license = "GPL-3.0-only"
 publish = false
