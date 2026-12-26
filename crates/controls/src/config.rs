@@ -1615,6 +1615,40 @@ WheelUp = SNIPER_ZOOM_IN_SECONDARY
         }
     }
 
+    /// The add-on's keys: flying, the digger's arm and leaning need no numpad.
+    #[test]
+    fn the_add_ons_vehicles_need_no_numpad() {
+        let (c, _) = Config::parse(include_str!("../../../addon/config/truekeys.ini"));
+        let vk = |name: &str| key_code(name).unwrap();
+        let does = |state: &str, name: &str, action: &str, value: f32| {
+            c.lookup(&c.chain(state, false), vk(name)).is_some_and(|t| t.iter().any(|t| matches!(&t.what, What::Action(n, _, v) if n == action && *v == value)))
+        };
+        for (state, kind) in [("heli", "FLY"), ("plane", "PLANE")] {
+            let [pitch, roll] = ["PITCH_UD", "ROLL_LR"].map(|a| format!("VEH_{kind}_{a}"));
+            for (key, action, value) in [("W", &pitch, -1.0), ("S", &pitch, 1.0), ("J", &roll, -1.0), ("L", &roll, 1.0), ("Num8", &pitch, -1.0)] {
+                assert!(does(state, key, action, value), "{state} {key}");
+            }
+            for (key, is) in [("U", "Num7"), ("O", "Num9")] {
+                let t = c.lookup(&c.chain(state, false), vk(key)).unwrap();
+                assert!(t.iter().any(|t| matches!(t.what, What::Key(k) if k == vk(is))), "{state} {key}");
+            }
+            // Up and down: one native key each, and W and S are not among them.
+            for (action, key) in [("THROTTLE_UP", "LShift"), ("THROTTLE_DOWN", "LCtrl")] {
+                let on: Vec<u16> = c.keybind.iter().filter(|(a, _)| *a == format!("VEH_{kind}_{action}")).map(|&(_, k)| k).collect();
+                assert_eq!(on, [vk(key)], "{kind} {action}");
+            }
+        }
+        assert!(does("plane", "A", "VEH_PLANE_ROLL_LR", -1.0) && does("plane", "D", "VEH_PLANE_ROLL_LR", 1.0));
+        assert!(!does("heli", "A", "VEH_FLY_ROLL_LR", -1.0), "A turns a helicopter");
+        assert!(does("car", "LShift", "VEH_ARTICULATED_ARM_MOVE_UD", -1.0) && does("car", "LCtrl", "VEH_ARTICULATED_ARM_MOVE_UD", 1.0));
+        for (state, forward, back) in [("motorbike", "LShift", "LCtrl"), ("bicycle", "I", "K")] {
+            for key in [forward, back] {
+                let t = c.lookup(&c.chain(state, false), vk(key)).unwrap();
+                assert!(t.iter().any(|t| matches!(t.what, What::Pad(_))), "{state} {key}");
+            }
+        }
+    }
+
     /// The add-on's keys (addon/config/truekeys.ini): what its presses come to.
     #[test]
     fn the_add_ons_keys_do_what_it_presses_them_for() {
