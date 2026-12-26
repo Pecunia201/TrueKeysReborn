@@ -1,0 +1,18 @@
+# The add-on: the mouse for the phone, the radio and the character switch. A DLL of its own, in its
+# own workspace (as installer/ is): it uses Rust's standard library, the runtime doesn't.
+[package]
+name = "radio-mouse"
+version = "0.20.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace]
+
+[lib]
+name = "radio_mouse"
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 2
+strip = true
