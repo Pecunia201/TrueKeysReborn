@@ -1,7 +1,9 @@
-What's new since 1.0.1:
+New in 1.0.3: tidier wording in the key settings file. The controls are the same as in 1.0.2.
+
+New in 1.0.2:
 
 - **The mouse stays with the phone on a motorbike.** It could turn the camera instead, until the phone was put away.
-- **Q goes to the previous tab on the phone**, in Snapmatic for one, as E goes to the next. So Q doesn't open the radio
+- **Q goes to the previous tab on the phone**, as E goes to the next. So Q doesn't open the radio
   while you browse the phone.
 
 New in 1.0.1:
