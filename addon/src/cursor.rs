@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 /// The arrow, its tip first; 1 = the picture's side.
-const SHAPE: [(f32, f32); 4] = [(0.08, 0.06), (0.36, 0.90), (0.50, 0.53), (0.87, 0.39)];
+const SHAPE: [(f32, f32); 4] = [(0.10, 0.06), (0.153, 0.944), (0.384, 0.623), (0.778, 0.583)];
 const SHADE: f32 = 0.06; // the soft dark one around it
 const GREY: f32 = 212.0;
 
@@ -278,7 +278,7 @@ mod tests {
     fn the_arrow_is_grey_and_clear_around() {
         let p = picture(64, false);
         let at = |x: f32, y: f32| { let i = ((y * 64.0) as usize * 64 + (x * 64.0) as usize) * 4; [p[i + 2], p[i + 1], p[i], p[i + 3]] };
-        assert_eq!(at(0.36, 0.45), [212, 212, 212, 255]);
+        assert_eq!(at(0.30, 0.45), [212, 212, 212, 255]);
         assert_eq!(at(0.95, 0.95)[3], 0);
         assert_eq!(at(0.02, 0.9)[3], 0);
         // Premultiplied: no colour above its alpha.

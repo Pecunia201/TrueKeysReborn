@@ -58,14 +58,7 @@ const ICON_HIGHLIGHT: usize = 0x061A_7660;
 /// A tab in the bar over a shop's or the wardrobe's list, and where it says that it is the one on.
 const TAB: usize = 0x0631_4590;
 const TAB_ON: usize = 0x1D8;
-/// The control around that bar, the number of the tab that is on in it, whether it is changing (2), and
-/// what goes to a tab (control, number, forward).
-const TABS: usize = 0x0631_49A0;
-const TABS_NOW: usize = 0x33C;
-const TABS_STATE: usize = 0x34D;
-const SELECT_TAB: usize = 0x02A2_EB70;
-pub const PROLOGUES: [(usize, [u8; 8]); 21] = [
-    (SELECT_TAB, [0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC]),
+pub const PROLOGUES: [(usize, [u8; 8]); 20] = [
     (CONTENT, [0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x8B]),
     (AT_PATH, [0xE9, 0x0B, 0x00, 0x00, 0x00, 0xCC, 0xCC, 0xCC]),
     (SCROLL_PART, [0x56, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x89, 0xCE]),
@@ -1078,6 +1071,10 @@ pub static PANEL_TAKE: AtomicBool = AtomicBool::new(false);
 pub static PANEL_TAB: AtomicUsize = AtomicUsize::new(0);
 /// The tab that is on, from 1; 0: no tabs.
 pub static PANEL_TAB_ON: AtomicUsize = AtomicUsize::new(0);
+/// Which list is up, as a number made of its items; 0: none (yet). It changes a moment after the tab.
+pub static PANEL_LIST: AtomicU64 = AtomicU64::new(0);
+/// On the way to a clicked tab: a look at every picture.
+pub static PANEL_FAST: AtomicBool = AtomicBool::new(false);
 /// The wheel's turns (120 a notch, more than 0 = up), how far one goes (percent of a row), and what is
 /// left of them for the arrow keys: a list that does not scroll in a frame known here.
 pub static PANEL_TURN: AtomicI32 = AtomicI32::new(0);
@@ -1096,8 +1093,6 @@ struct PanelHover {
     looked: u64,
     last: Option<Act>,
     kept: Option<Kept>,
-    /// A tab clicked, and when.
-    tab: Option<(usize, u64)>,
     rest: u64,
     /// Scrolled by the wheel: once it rests, what is then under the pointer is picked.
     after: bool,
@@ -1131,33 +1126,6 @@ fn find_bar(base: usize, top: usize, rows: &[usize]) -> Result<usize, usize> {
         open.extend(children(w, 64).into_iter().rev().filter(|&c| obj(base, c) && !rows.contains(&c)));
     }
     Err(seen)
-}
-
-/// The bar's own control, which knows how to go to a tab.
-fn tabs_of(base: usize, bar: usize) -> Option<usize> {
-    let mut w = bar;
-    for _ in 0..4 {
-        w = r64(w + 0x70);
-        if !obj(base, w) {
-            return None;
-        }
-        if r64(w) == base + TABS {
-            return Some(w);
-        }
-    }
-    None
-}
-
-/// Goes to tab `to` at once, as the game does for its next / previous key. False: one is still changing.
-fn go_to_tab(base: usize, control: usize, to: usize) -> bool {
-    if r8(control + TABS_STATE) == 2 {
-        return false;
-    }
-    let on = r32(control + TABS_NOW) as i32;
-    // SAFETY: the game's function (its start checked) on the control known by its vtable, on the UI's
-    // thread, with the number of a tab that is there.
-    unsafe { std::mem::transmute::<usize, unsafe extern "system" fn(usize, i32, u8)>(base + SELECT_TAB)(control, to as i32, u8::from(to as i32 > on)) };
-    true
 }
 
 /// The list while the mouse has it: it stays where it is, whatever is picked in it (the game would keep
@@ -1225,7 +1193,7 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
     let h = guard.get_or_insert_with(PanelHover::default);
     let moved = h.at != at;
     let click = PANEL_CLICK.load(Ordering::Relaxed);
-    if !moved && !click && PANEL_TURN.load(Ordering::Relaxed) == 0 && h.tab.is_none() && now.saturating_sub(h.looked) < PANEL_MS {
+    if !moved && !click && PANEL_TURN.load(Ordering::Relaxed) == 0 && !PANEL_FAST.load(Ordering::Relaxed) && now.saturating_sub(h.looked) < PANEL_MS {
         return;
     }
     h.looked = now;
@@ -1234,7 +1202,7 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
         // Where the pointer rests as a screen opens picks nothing.
         (h.screen, h.since, h.last, h.at, h.kept, h.bar) = (screen, now.max(1), None, at, None, (0, 0));
         crate::cursor::light(None);
-        (h.after, h.tab, h.vain) = (false, None, 0);
+        (h.after, h.vain) = (false, 0);
         h.flags.clear();
         PANEL_TAB_ON.store(0, Ordering::Relaxed);
     }
@@ -1289,6 +1257,8 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
     let mut on = (0..tabs.len()).filter(|&i| r32(tabs[i] + TAB_ON) == 1);
     let on_now = on.next().filter(|_| on.next().is_none()).map_or(0, |i| i + 1);
     PANEL_TAB_ON.store(on_now, Ordering::Relaxed);
+    let list = all.iter().fold(all.len() as u64, |n, (f, _)| n.wrapping_mul(0x100_0000_01B3) ^ f.own as u64);
+    PANEL_LIST.store(list, Ordering::Relaxed);
     let flags: Vec<u32> = tabs.iter().map(|w| r32(w + TAB_ON)).collect();
     if flags != h.flags && h.told < 40 {
         h.told += 1;
@@ -1298,13 +1268,6 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
         h.kept = None; // another list
     }
     h.flags = flags;
-    if let Some((to, since)) = h.tab {
-        let control = tabs_of(base, h.bar.0).filter(|_| to < tabs.len() && to + 1 != on_now && now.saturating_sub(since) < 1500);
-        if control.is_none_or(|c| go_to_tab(base, c, to)) {
-            h.tab = None;
-        }
-        return;
-    }
     // The wheel moves the list, not the choice: each one passed would be put on.
     let turn = PANEL_TURN.swap(0, Ordering::Relaxed);
     if turn != 0 {
@@ -1346,11 +1309,7 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
                 crate::cursor::light(Some([(b[0] - of[0]) / of[2], (b[1] - of[1]) / of[3], b[2] / of[2], b[3] / of[3]]));
             }
             if click {
-                if tabs_of(base, h.bar.0).is_some() {
-                    h.tab = Some((i, now));
-                } else {
-                    PANEL_TAB.store(i + 1, Ordering::Relaxed);
-                }
+                PANEL_TAB.store(i + 1, Ordering::Relaxed);
             }
             return;
         }
@@ -1571,10 +1530,6 @@ mod tests {
         d(part + 0x14, y.to_bits());
         1
     }
-    static TAB_SET: AtomicUsize = AtomicUsize::new(0);
-    unsafe extern "system" fn t_tab(_: usize, to: i32, forward: u8) {
-        TAB_SET.store(to as usize | usize::from(forward) << 16, Ordering::Relaxed);
-    }
     unsafe extern "system" fn t_applied(frame: usize, _: u8) {
         APPLIED.store(frame, Ordering::Relaxed);
     }
@@ -1693,7 +1648,6 @@ mod tests {
                 (CONTENT, t_content as *const () as usize),
                 (AT_PATH, t_at_path as *const () as usize),
                 (SET_OFFSET, t_offset as *const () as usize),
-                (SELECT_TAB, t_tab as *const () as usize),
                 (SCROLLED_TO, t_applied as *const () as usize),
                 (0x00D0_0000, t_frame as *const () as usize), // truekeys' hook
             ] {
@@ -1812,19 +1766,6 @@ mod tests {
             point(0.72, 0.05, 9000);
             assert_eq!((PANEL_ITEMS.load(Ordering::Relaxed), PANEL_TAB_ON.load(Ordering::Relaxed), PANEL_TAB.swap(0, Ordering::Relaxed)), (15, 2, 3));
             assert_eq!((ASKED.load(Ordering::Relaxed), PANEL_TAKE.load(Ordering::Relaxed)), (-9, false));
-            // With the game's own control around it: there at once, once no other one is changing.
-            let control = widget(base, &[bar], [1490.0, 490.0, 320.0, 60.0]);
-            p(control, base + TABS);
-            p(control + 0x70, picture);
-            d(control + TABS_NOW, 1);
-            *((control + TABS_STATE) as *mut u8) = 2;
-            PANEL_CLICK.store(true, Ordering::Relaxed);
-            point(0.72, 0.05, 9100);
-            point(0.72, 0.05, 9110);
-            assert_eq!(TAB_SET.load(Ordering::Relaxed), 0);
-            *((control + TABS_STATE) as *mut u8) = 1;
-            point(0.72, 0.05, 9120);
-            assert_eq!((TAB_SET.load(Ordering::Relaxed), PANEL_TAB.load(Ordering::Relaxed)), (0x1_0002, 0));
             d(picture + 0x16C, 0);
             p(frame + 0x70, 0);
             d(node + 0x19C, 0);
