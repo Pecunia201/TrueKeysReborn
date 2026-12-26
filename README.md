@@ -150,7 +150,9 @@ The same one as truekeys. The installer refuses any other.
 |---|---|
 | Darner v2026.12.25.01 | Made and played on it, up to add-on 0.18.1. Newer ones have passed their automatic tests |
 | Other Darner versions | Not tried |
-| LMB, LarpCity, Tequila, VODKA, PengVIn and other hosts | Not tried. The steps come from reading their code, and nobody has played this fork on them yet |
+| LMB, LarpCity, Tequila | Not tried. The steps come from reading their code. LarpCity Neo is a different program and wasn't checked |
+| VODKA, PengVIn | Not tried. The steps are truekeys' own |
+| Other hosts | Not tried |
 
 If you try it on another host, please open an issue and say how it went.
 
