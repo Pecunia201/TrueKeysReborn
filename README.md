@@ -129,8 +129,8 @@ These differ from truekeys. The rest is as in [its README](README-truekeys.md#us
 | **Menus** | Arrow keys and Enter too. A cursor of its own |
 | **Shops, wardrobe** | Point with the mouse. Left click selects, on the tabs too, right click goes back, the wheel scrolls |
 | **Leave a shop, wardrobe and the like** | Left Ctrl or right click, held where the game asks for it, as in truekeys |
-| **Helicopter** | W / S: forward / back. A / D: turn. Left Shift / left Ctrl: up / down. J / L: sideways |
-| **Plane** | W / S: nose down / up. A / D: bank. Left Shift / left Ctrl: faster / slower |
+| **Helicopter** | W / S: forward / back. A / D: turn. Space / left Shift: up / down. J / L: sideways |
+| **Plane** | W / S: nose down / up. A / D: bank. Space / left Shift: faster / slower |
 | **Digger arm** | Left Shift / left Ctrl: up / down |
 | **Leaning** | Motorbike: left Shift / left Ctrl. Bicycle: I / K |
 | **Trigger pressure** | Tap right Alt (truekeys: left Alt) |

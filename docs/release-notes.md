@@ -6,8 +6,8 @@ What's new since 1.0.0:
 - **Mouse pointer in shops and the wardrobe:** point, left click to select (tabs too), right click to go back, wheel to scroll.
 - **Space is the select key again**, and the prompts show it. Enter works too.
 - **The phone's prompt shows the up arrow.** N works too.
-- **No numpad needed:** in the air W / S tilt and left Shift / left Ctrl go up and down. The digger's arm and leaning on a
-  motorbike are on left Shift / left Ctrl too. The numpad still tilts, leans and moves the arm.
+- **No numpad needed:** in the air W / S tilt, Space goes up and left Shift down. The digger's arm and leaning on a
+  motorbike are on left Shift / left Ctrl. The numpad still tilts, leans and moves the arm.
 - **A cursor of its own** in menus. `cursor = off` in `radio-mouse.ini` brings back the Windows one.
 
 **Updating:** run the new `truekeys.exe` and install again. Your own key changes are kept.

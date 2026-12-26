@@ -1633,10 +1633,14 @@ WheelUp = SNIPER_ZOOM_IN_SECONDARY
                 assert!(t.iter().any(|t| matches!(t.what, What::Key(k) if k == vk(is))), "{state} {key}");
             }
             // Up and down: one native key each, and W and S are not among them.
-            for (action, key) in [("THROTTLE_UP", "LShift"), ("THROTTLE_DOWN", "LCtrl")] {
+            for (action, key) in [("THROTTLE_UP", "Space"), ("THROTTLE_DOWN", "LShift")] {
                 let on: Vec<u16> = c.keybind.iter().filter(|(a, _)| *a == format!("VEH_{kind}_{action}")).map(|&(_, k)| k).collect();
                 assert_eq!(on, [vk(key)], "{kind} {action}");
             }
+        }
+        // Going up sets nothing else off.
+        for action in ["VEH_HELI_STRAFE", "VEH_DROP_PROJECTILE"] {
+            assert!(c.keybind.iter().any(|(a, k)| a == action && *k != vk("Space")), "{action}");
         }
         assert!(does("plane", "A", "VEH_PLANE_ROLL_LR", -1.0) && does("plane", "D", "VEH_PLANE_ROLL_LR", 1.0));
         assert!(!does("heli", "A", "VEH_FLY_ROLL_LR", -1.0), "A turns a helicopter");
