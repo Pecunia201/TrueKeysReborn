@@ -1670,7 +1670,7 @@ WheelUp = SNIPER_ZOOM_IN_SECONDARY
         for key in ["Mouse1", "WheelUp", "WheelDown"] {
             assert!(c.lookup(&shop, vk(key)).is_some_and(|t| t.is_empty()), "{key}");
         }
-        for (key, is) in [("Delete", "Space"), ("Mouse4", "F13"), ("Mouse5", "E"), ("Mouse2", "LCtrl"), ("Enter", "Space")] {
+        for (key, is) in [("Delete", "Space"), ("Mouse4", "F13"), ("Mouse5", "E"), ("Q", "F13"), ("Mouse2", "LCtrl"), ("Enter", "Space")] {
             assert_eq!(keys(&shop, key), [vk(is)], "{key}");
         }
     }

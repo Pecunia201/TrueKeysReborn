@@ -99,8 +99,6 @@ static DELETE: AtomicU64 = AtomicU64::new(0);
 static PANEL: AtomicBool = AtomicBool::new(false);
 static POINTER: Mutex<(f32, f32)> = Mutex::new((0.0, 0.0));
 static POINTER_MOVE: Mutex<(i32, i32)> = Mutex::new((0, 0));
-/// The wheel's turns there (120 a notch, more than 0 = up).
-static TURNED: AtomicI32 = AtomicI32::new(0);
 /// Until when (ms) truekeys sees the middle / back / forward button, the up / down arrow: [shop].
 static SHOP: AtomicU64 = AtomicU64::new(0);
 static TAB_LEFT: AtomicU64 = AtomicU64::new(0);
@@ -401,7 +399,7 @@ fn watch() {
     let mut back_was = false;
     let mut list = list::List::default();
     let mut panel = panel::Panel::default();
-    let (mut panel_was, mut panel_speed, mut row_ms) = (false, None, 0);
+    let (mut panel_was, mut panel_speed) = (false, None);
     let (mut rows, mut tabs, mut left_was) = (panel::Rows::default(), panel::Tabs::default(), false);
     let mut phone_was = false;
     let mut notches_was = 0;
@@ -460,9 +458,10 @@ fn watch() {
                 f.store(false, Ordering::Relaxed);
             }
             hover::PANEL_TAB.store(0, Ordering::Relaxed);
-            TURNED.store(0, Ordering::Relaxed);
+            hover::PANEL_TURN.store(0, Ordering::Relaxed);
+            hover::PANEL_STEP.store(0, Ordering::Relaxed);
             (rows, tabs) = Default::default();
-            row_ms = setting(&settings(), "shop_row_ms", 260) as u64;
+            hover::PANEL_WHEEL.store(setting(&settings(), "shop_wheel", 100), Ordering::Relaxed);
             panel_speed = (!off("shop_pointer")).then(|| setting(&settings(), "pointer_speed", 100) as f32 / 100.0);
             let _ = POINTER_MOVE.lock().map(|mut m| *m = (0, 0));
         }
@@ -500,9 +499,11 @@ fn watch() {
         }
         let left = down(1);
         let clicked = !std::mem::replace(&mut left_was, left) && left;
-        if pointing {
+        if shop && panel_speed.is_some() {
             // The left button and the wheel are the pointer's: truekeys gets keys for them ([shop]).
             press(&SHOP);
+        }
+        if pointing {
             if clicked {
                 hover::PANEL_CLICK.store(true, Ordering::Relaxed);
             }
@@ -518,7 +519,7 @@ fn watch() {
             if let Some(right) = tabs.step(to, tab(&hover::PANEL_TAB_ON), now) {
                 press_for(if right { &TAB_RIGHT } else { &TAB_LEFT }, KEY_MS);
             }
-            if let Some(up) = rows.step(TURNED.swap(0, Ordering::Relaxed), now, row_ms) {
+            if let Some(up) = rows.step(hover::PANEL_STEP.swap(0, Ordering::Relaxed), now, 260) {
                 press_for(if up { &UP } else { &DOWN }, KEY_MS);
             }
         }
@@ -552,7 +553,7 @@ fn watch() {
                 hover::went(if up { -1 } else { 1 }, now);
             }
         }
-        if pointing && (wheel || used && !down(1)) {
+        if pointing && !wheel && used && !down(1) {
             hover::panel_keys(now);
         }
         if phone != phone_was || phone && used {
@@ -855,7 +856,7 @@ fn packet(data: &mut [u8; 48], handle: isize, mouse: u8, right_button: bool, now
     TRAVEL.fetch_add(u64::from(dx.unsigned_abs()) + u64::from(dy.unsigned_abs()), Ordering::Relaxed);
     NOTCHES.fetch_add(u64::from(notch), Ordering::Relaxed);
     if notch && mouse == 5 {
-        TURNED.fetch_add(i32::from(i16::from_le_bytes([data[30], data[31]])), Ordering::Relaxed);
+        hover::PANEL_TURN.fetch_add(i32::from(i16::from_le_bytes([data[30], data[31]])), Ordering::Relaxed);
     }
     if notch && mouse == 3 {
         // The wheel's own number: more than 0 = away from the user, up.

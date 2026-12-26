@@ -1071,6 +1071,11 @@ pub static PANEL_TAKE: AtomicBool = AtomicBool::new(false);
 pub static PANEL_TAB: AtomicUsize = AtomicUsize::new(0);
 /// The tab that is on, from 1; 0: no tabs.
 pub static PANEL_TAB_ON: AtomicUsize = AtomicUsize::new(0);
+/// The wheel's turns (120 a notch, more than 0 = up), how far one goes (percent of a row), and what is
+/// left of them for the arrow keys: a list that does not scroll in a frame known here.
+pub static PANEL_TURN: AtomicI32 = AtomicI32::new(0);
+pub static PANEL_WHEEL: AtomicI32 = AtomicI32::new(100);
+pub static PANEL_STEP: AtomicI32 = AtomicI32::new(0);
 /// The list scrolled because of a pick: the next one waits this long, or it would run to the end
 /// under a pointer that rests on the last row.
 const PANEL_SCROLL_MS: u64 = 450;
@@ -1089,8 +1094,14 @@ struct PanelHover {
     /// The last pick, where it was (y) and when.
     went: Option<(Act, f32, u64)>,
     rest: u64,
-    /// The bar of tabs, and when it was looked for.
+    /// Scrolled by the wheel: once it rests, what is then under the pointer is picked.
+    after: bool,
+    /// Where the wheel sent the list (frame, offset), and when.
+    goal: (usize, f32, u64),
+    /// The bar of tabs, when it was looked for and how often in vain.
     bar: (usize, u64),
+    vain: u32,
+    flags: Vec<u32>,
     told: u32,
 }
 static PANEL: Mutex<Option<PanelHover>> = Mutex::new(None);
@@ -1101,17 +1112,39 @@ fn tabs_in(base: usize, bar: usize) -> Vec<usize> {
     if all.len() > 1 && all.iter().all(|&w| ptr(w) && r64(w) == base + TAB) { all } else { Vec::new() }
 }
 
-/// The bar of tabs somewhere under `top`.
-fn find_bar(base: usize, top: usize) -> Option<usize> {
+/// The bar of tabs somewhere under `top`, in the order of the screen; not looked for in `rows`, which
+/// are most of it. Or how many widgets there were.
+fn find_bar(base: usize, top: usize, rows: &[usize]) -> Result<usize, usize> {
     let mut open = vec![top];
-    for _ in 0..1500 {
-        let w = open.pop()?;
+    let mut seen = 0;
+    while let Some(w) = open.pop() {
         if !tabs_in(base, w).is_empty() {
-            return Some(w);
+            return Ok(w);
         }
-        open.extend(children(w, 64).into_iter().filter(|&c| obj(base, c)));
+        seen += 1;
+        if seen > 3000 {
+            break;
+        }
+        open.extend(children(w, 64).into_iter().rev().filter(|&c| obj(base, c) && !rows.contains(&c)));
     }
-    None
+    Err(seen)
+}
+
+/// Sends what scrolls in `frame` to the offset `to`, in the game's own glide; where it will be then.
+fn glide_to(base: usize, frame: usize, to: impl Fn(f32) -> f32) -> Option<f32> {
+    // SAFETY: as in to_top.
+    unsafe {
+        let part = std::mem::transmute::<usize, unsafe extern "system" fn(usize) -> usize>(base + SCROLL_PART)(frame);
+        if !ptr(part) {
+            return None;
+        }
+        let offset = f32::from_bits(r32(part + 0x14));
+        ((frame + GLIDE_FROM) as *mut u64).write_unaligned(r64(part + 0x10) as u64);
+        std::mem::transmute::<usize, unsafe extern "system" fn(usize, f32) -> u8>(base + SET_OFFSET)(part, to(offset).max(0.0));
+        ((frame + GLIDE_END) as *mut u64).write_unaligned(r64(part + 0x10) as u64);
+        std::mem::transmute::<usize, unsafe extern "system" fn(usize, u8)>(base + SCROLLED_TO)(frame, 1);
+        Some(f32::from_bits(r32(part + 0x14)))
+    }
 }
 
 /// Shops and the wardrobe are up, the pointer at `at` (0..1 of the picture): what is under it gets the
@@ -1121,7 +1154,7 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
     let h = guard.get_or_insert_with(PanelHover::default);
     let moved = h.at != at;
     let click = PANEL_CLICK.load(Ordering::Relaxed);
-    if !moved && !click && now.saturating_sub(h.looked) < PANEL_MS {
+    if !moved && !click && PANEL_TURN.load(Ordering::Relaxed) == 0 && now.saturating_sub(h.looked) < PANEL_MS {
         return;
     }
     h.looked = now;
@@ -1129,6 +1162,9 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
     if screen != h.screen || h.since == 0 {
         // Where the pointer rests as a screen opens picks nothing.
         (h.screen, h.since, h.last, h.at, h.went, h.bar) = (screen, now.max(1), None, at, None, (0, 0));
+        crate::cursor::light(None);
+        (h.after, h.goal, h.vain) = (false, (0, 0.0, 0), 0);
+        h.flags.clear();
         PANEL_TAB_ON.store(0, Ordering::Relaxed);
     }
     PANEL_CLICK.store(false, Ordering::Relaxed);
@@ -1136,11 +1172,7 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
         return;
     }
     let mut all: Vec<(Found, (f32, f32))> = Vec::new();
-    let look = tabs_in(base, h.bar.0).is_empty() && now.saturating_sub(h.bar.1) >= 500;
-    if look {
-        h.bar = (0, now);
-    }
-    let mut tab_at = None;
+    let mut tops: Vec<(usize, (f32, f32), [f32; 4])> = Vec::new();
     for &(o, mgr) in &roots {
         // The screen this one is on: the pointer in its measure.
         let mut top = widget_of(o).unwrap_or(0);
@@ -1153,21 +1185,7 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
         }
         let Some([x, y, w, high]) = bounds(base, top) else { continue };
         let point = (x + at.0 * w, y + at.1 * high);
-        if look && h.bar.0 == 0 {
-            h.bar.0 = find_bar(base, top).unwrap_or(0);
-        }
-        // Its topmost widget is this screen's: the pointer in the tabs' measure.
-        let mut up = h.bar.0;
-        for _ in 0..33 {
-            let next = r64(up + 0x70);
-            if next == 0 || next == up || !obj(base, next) {
-                break;
-            }
-            up = next;
-        }
-        if h.bar.0 != 0 && up == top {
-            tab_at = Some(point);
-        }
+        tops.push((top, point, [x, y, w, high]));
         let mut found = Vec::new();
         for any in [false, true] {
             if found.is_empty() {
@@ -1176,12 +1194,50 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
         }
         all.extend(found.into_iter().map(|f| (f, point)));
     }
+    if tabs_in(base, h.bar.0).is_empty() && now.saturating_sub(h.bar.1) >= 500 << h.vain.min(3) {
+        let rows: Vec<usize> = all.iter().map(|(f, _)| f.own).collect();
+        let looks: Vec<Result<usize, usize>> = tops.iter().map(|&(top, ..)| find_bar(base, top, &rows)).collect();
+        h.bar = (looks.iter().find_map(|l| l.ok()).unwrap_or(0), now);
+        h.vain = if h.bar.0 == 0 { h.vain + 1 } else { 0 };
+        if h.vain == 3 && h.told < 40 {
+            h.told += 1;
+            note(format!("shop / wardrobe: no tabs among {looks:?} parts"));
+        }
+    }
+    // The pointer in the tabs' measure: that of the screen whose topmost widget is theirs too.
+    let mut up = h.bar.0;
+    for _ in 0..33 {
+        let next = r64(up + 0x70);
+        if next == 0 || next == up || !obj(base, next) {
+            break;
+        }
+        up = next;
+    }
+    let tab_at = tops.iter().find(|(top, ..)| *top == up).map(|t| (t.1, t.2));
     let tabs = if tab_at.is_some() { tabs_in(base, h.bar.0) } else { Vec::new() };
     let mut on = (0..tabs.len()).filter(|&i| r32(tabs[i] + TAB_ON) == 1);
     let on_now = on.next().filter(|_| on.next().is_none()).map_or(0, |i| i + 1);
-    if PANEL_TAB_ON.swap(on_now, Ordering::Relaxed) != on_now && h.told < 40 {
+    PANEL_TAB_ON.store(on_now, Ordering::Relaxed);
+    let flags: Vec<u32> = tabs.iter().map(|w| r32(w + TAB_ON)).collect();
+    if flags != h.flags && h.told < 40 {
         h.told += 1;
-        note(format!("shop / wardrobe: tab {on_now} of {} is on", tabs.len()));
+        note(format!("shop / wardrobe: tab {on_now} of {} is on {flags:?}", tabs.len()));
+    }
+    h.flags = flags;
+    // The wheel moves the list, not the choice: each one passed would be put on.
+    let turn = PANEL_TURN.swap(0, Ordering::Relaxed);
+    if turn != 0 {
+        if let Some((frame, row)) = all.iter().find_map(|(f, _)| Some((*frames(base, f.own).first()?, f.item.h))) {
+            let by = -(turn as f32) / 120.0 * row * PANEL_WHEEL.load(Ordering::Relaxed) as f32 / 100.0;
+            // From where the last notch sends it, if it is still on its way.
+            let last = Some(h.goal).filter(|g| g.0 == frame && now.saturating_sub(g.2) < 400).map(|g| g.1);
+            if let Some(to) = glide_to(base, frame, |offset| last.unwrap_or(offset) + by) {
+                h.goal = (frame, to, now);
+            }
+            (h.last, h.after, h.rest) = (None, true, now + PANEL_REST_MS);
+        } else if !all.is_empty() {
+            PANEL_STEP.fetch_add(turn, Ordering::Relaxed);
+        }
     }
     let count = all.len() + tabs.len();
     if PANEL_ITEMS.swap(count, Ordering::Relaxed) != count && h.told < 40 {
@@ -1195,10 +1251,15 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
         }
     }
     // The tabs lie over rows that are scrolled away under them.
-    if let Some(p) = tab_at {
+    crate::cursor::light(None);
+    if let Some((p, of)) = tab_at {
         let boxes: Vec<[f32; 4]> = tabs.iter().map(|&w| bounds(base, w).filter(|_| visible(base, w)).unwrap_or([0.0; 4])).collect();
         if let Some(i) = crate::panel::under(&boxes, p) {
-            (h.at, h.last) = (at, None);
+            (h.at, h.last, h.after) = (at, None, false);
+            if i + 1 != on_now {
+                let b = boxes[i];
+                crate::cursor::light(Some([(b[0] - of[0]) / of[2], (b[1] - of[1]) / of[3], b[2] / of[2], b[3] / of[3]]));
+            }
             if click {
                 PANEL_TAB.store(i + 1, Ordering::Relaxed);
             }
@@ -1216,8 +1277,8 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
         .collect();
     on.sort_by(|a, b| a.1.total_cmp(&b.1));
     let Some(&(i, _)) = on.first() else {
-        h.at = at;
-        h.last = None;
+        (h.at, h.last) = (at, None);
+        h.after &= now < h.rest;
         return;
     };
     let f = &all[i].0;
@@ -1225,12 +1286,13 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
         h.at = at;
         return;
     }
-    if (moved || click) && h.last != Some(f.act) {
+    if (moved || click || h.after) && h.last != Some(f.act) {
         // Still to come (h.at stays) while the list moves because of the last one.
         let scrolled = |(act, y, _): &(Act, f32, u64)| all.iter().any(|(f, _)| f.act == *act && (f.item.y - y).abs() > 2.0);
         if !click && h.went.as_ref().is_some_and(|w| now.saturating_sub(w.2) < PANEL_SCROLL_MS && scrolled(w)) {
             return;
         }
+        h.after = false;
         h.last = Some(f.act);
         h.went = Some((f.act, f.item.y, now));
         let there = matches!(f.act, Act::Row { root, list, id, mgr: false, .. } if r32(list + list_at(false).0) as i32 == id && focused(base, root) == Some(list));
@@ -1250,7 +1312,7 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
 pub fn panel_keys(now: u64) {
     if let Ok(mut g) = PANEL.lock() {
         if let Some(h) = g.as_mut() {
-            h.last = None;
+            (h.last, h.after) = (None, false);
             h.rest = now + PANEL_REST_MS;
         }
     }
@@ -1621,6 +1683,23 @@ mod tests {
             point(0.72, 0.11, 830);
             assert_eq!(ASKED.load(Ordering::Relaxed), 5, "then it is picked, moved or not");
             down(0.0);
+            // The wheel: the list goes, the choice stays; what is under the pointer once it rests is picked.
+            let part = block();
+            PART.store(part, Ordering::Relaxed);
+            d(part + 0x14, 200f32.to_bits());
+            ASKED.store(-9, Ordering::Relaxed);
+            PANEL_TURN.store(-120, Ordering::Relaxed);
+            point(0.72, 0.1, 900);
+            let offset = || f32::from_bits(r32(part + 0x14));
+            assert_eq!((offset(), APPLIED.swap(0, Ordering::Relaxed)), (290.0, frame), "a row further");
+            d(part + 0x14, 230f32.to_bits());
+            PANEL_TURN.store(-120, Ordering::Relaxed);
+            point(0.72, 0.1, 950);
+            assert_eq!((offset(), ASKED.load(Ordering::Relaxed)), (380.0, -9), "on from where the first one goes");
+            point(0.72, 0.1, 1340);
+            assert_eq!(ASKED.load(Ordering::Relaxed), -9);
+            point(0.72, 0.1, 1440);
+            assert_eq!((ASKED.load(Ordering::Relaxed), PANEL_STEP.load(Ordering::Relaxed)), (2, 0));
             // Tabs, over a row: a click is theirs.
             let bar = widget(base, &[0, 1, 2].map(|i| widget(base, &[], [1500.0 + 100.0 * i as f32, 500.0, 80.0, 40.0])), [1490.0, 490.0, 320.0, 60.0]);
             for (i, t) in children(bar, 32).into_iter().enumerate() {
@@ -1630,7 +1709,7 @@ mod tests {
             let picture = widget(base, &[frame, bar], [1490.0, 490.0, 320.0, 480.0]);
             ASKED.store(-9, Ordering::Relaxed);
             PANEL_CLICK.store(true, Ordering::Relaxed);
-            point(0.72, 0.05, 1400);
+            point(0.72, 0.05, 9000);
             assert_eq!((PANEL_ITEMS.load(Ordering::Relaxed), PANEL_TAB_ON.load(Ordering::Relaxed), PANEL_TAB.swap(0, Ordering::Relaxed)), (15, 2, 3));
             assert_eq!((ASKED.load(Ordering::Relaxed), PANEL_TAKE.load(Ordering::Relaxed)), (-9, false));
             d(picture + 0x16C, 0);

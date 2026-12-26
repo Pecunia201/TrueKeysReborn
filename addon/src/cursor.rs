@@ -3,14 +3,15 @@
 //! host keeps the Windows cursor hidden (shops, the wardrobe).
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 
 /// The arrow, its tip first; 1 = the picture's side.
-const SHAPE: [(f32, f32); 4] = [(0.08, 0.06), (0.22, 0.88), (0.37, 0.55), (0.68, 0.36)];
-const EDGE: f32 = 0.03; // the white line inside its outline
-const SHADE: f32 = 0.045; // the soft dark one around it
-const FROM: [f32; 3] = [214.0, 96.0, 240.0]; // light purple at the tip ...
-const TO: [f32; 3] = [104.0, 72.0, 250.0]; // ... to violet
+const SHAPE: [(f32, f32); 7] = [(0.10, 0.03), (0.10, 0.80), (0.26, 0.65), (0.38, 0.95), (0.49, 0.90), (0.37, 0.61), (0.58, 0.59)];
+const EDGE: f32 = 0.022; // the light line inside its outline
+const SHADE: f32 = 0.04; // the soft dark one around it
+const FROM: [f32; 3] = [92.0, 36.0, 130.0]; // dark purple at the tip ...
+const TO: [f32; 3] = [52.0, 18.0, 92.0]; // ... to darker
 
 /// How far a point is from the outline: below 0 inside.
 fn distance(x: f32, y: f32) -> f32 {
@@ -43,9 +44,9 @@ pub fn picture(side: usize, premultiplied: bool) -> Vec<u8> {
                     let t = ((x + y) / 1.1).clamp(0.0, 1.0);
                     (std::array::from_fn(|i| FROM[i] + (TO[i] - FROM[i]) * t), 1.0)
                 } else if d <= 0.0 {
-                    ([255.0; 3], 1.0)
+                    ([226.0, 214.0, 240.0], 1.0)
                 } else {
-                    ([12.0; 3], 0.55 * (1.0 - d / SHADE).max(0.0))
+                    ([12.0; 3], 0.4 * (1.0 - d / SHADE).max(0.0))
                 };
                 for i in 0..3 {
                     sum[i] += rgb[i] * a;
@@ -63,9 +64,24 @@ pub fn picture(side: usize, premultiplied: bool) -> Vec<u8> {
     out
 }
 
+/// The light on a tab that is pointed at: a pale patch leaning as the tabs do, as `picture`.
+pub fn patch(w: usize, h: usize) -> Vec<u8> {
+    let lean = h as f32 * 0.17;
+    let mut out = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        let left = lean * (1.0 - (y as f32 + 0.5) / h as f32);
+        for x in 0..w {
+            let at = x as f32 + 0.5;
+            let inside = (at - left + 0.5).min(left + w as f32 - lean - at + 0.5).clamp(0.0, 1.0);
+            out.extend([(56.0 * inside) as u8; 4]); // white, a good fifth of it
+        }
+    }
+    out
+}
+
 /// Its side for a game picture this high.
 fn side(height: i32) -> usize {
-    (height.max(0) as usize * 34 / 1080).clamp(24, 96)
+    (height.max(0) as usize * 38 / 1080).clamp(24, 96)
 }
 fn tip(side: usize) -> i32 {
     (SHAPE[0].0 * side as f32) as i32
@@ -154,6 +170,14 @@ static OVER: AtomicUsize = AtomicUsize::new(0);
 static AT: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 static STARTED: AtomicBool = AtomicBool::new(false);
 
+/// The tab to light: x, y, width, height in shares of the picture.
+static LIGHT: Mutex<Option<[f32; 4]>> = Mutex::new(None);
+pub fn light(at: Option<[f32; 4]>) {
+    if let Ok(mut l) = LIGHT.lock() {
+        *l = at;
+    }
+}
+
 pub fn move_to((x, y): (f32, f32)) {
     AT[0].store(x.to_bits(), Ordering::Relaxed);
     AT[1].store(y.to_bits(), Ordering::Relaxed);
@@ -170,14 +194,16 @@ unsafe fn run() {
     SetThreadDpiAwarenessContext(-4); // real pixels
     let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
     // Topmost, no taskbar button, layered, click-through, never active; a popup.
-    let w = CreateWindowExW(0x0808_00A8, class.as_ptr(), std::ptr::null(), 0x8000_0000, 0, 0, 1, 1, 0, 0, 0, 0);
+    let make = || CreateWindowExW(0x0808_00A8, class.as_ptr(), std::ptr::null(), 0x8000_0000, 0, 0, 1, 1, 0, 0, 0, 0);
+    let (w, light) = (make(), make());
     if w == 0 {
         return;
     }
+    let mut lit: Option<[i32; 4]> = None;
     let (mut shown, mut drawn, mut last) = (false, 0, [i32::MIN; 2]);
     loop {
         let mut msg = [0usize; 6];
-        while PeekMessageW(&mut msg, w, 0, 0, 1) != 0 {
+        while PeekMessageW(&mut msg, 0, 0, 0, 1) != 0 {
             DispatchMessageW(&msg);
         }
         let game = OVER.load(Ordering::Acquire);
@@ -185,12 +211,14 @@ unsafe fn run() {
         if game == 0 || GetClientRect(game, &mut r) == 0 || ClientToScreen(game, &mut o) == 0 {
             if std::mem::replace(&mut shown, false) {
                 ShowWindow(w, 0);
+                ShowWindow(light, 0);
+                lit = None;
             }
             std::thread::sleep(Duration::from_millis(15));
             continue;
         }
         let side = side(r[3]);
-        if drawn != side && draw(w, side) {
+        if drawn != side && draw(w, side, side, &picture(side, true)) {
             drawn = side;
         }
         let share = |i: usize| f32::from_bits(AT[i].load(Ordering::Relaxed));
@@ -200,6 +228,24 @@ unsafe fn run() {
             SetWindowPos(w, -1, at[0], at[1], 0, 0, 0x0001 | 0x0010 | 0x0040);
             (shown, last) = (true, at);
         }
+        let tab = LIGHT.lock().ok().and_then(|l| *l).map(|t| {
+            let px = |share: f32, i: usize| (share * r[2 + i % 2] as f32).round() as i32;
+            [o[0] + px(t[0], 0), o[1] + px(t[1], 1), px(t[2], 0), px(t[3], 1)]
+        });
+        let tab = tab.filter(|t| light != 0 && (4..4000).contains(&t[2]) && (4..1000).contains(&t[3]));
+        if tab != lit {
+            match tab {
+                Some([x, y, wide, high]) => {
+                    if lit.is_none_or(|l| l[2..] != [wide, high]) {
+                        draw(light, wide as usize, high as usize, &patch(wide as usize, high as usize));
+                    }
+                    // Right under the cursor's window.
+                    SetWindowPos(light, w as isize, x, y, 0, 0, 0x0001 | 0x0010 | 0x0040);
+                }
+                None => drop(ShowWindow(light, 0)),
+            }
+            lit = tab;
+        }
         // Once per picture on the screen.
         if DwmFlush() != 0 {
             std::thread::sleep(Duration::from_millis(8));
@@ -207,19 +253,19 @@ unsafe fn run() {
     }
 }
 
-unsafe fn draw(w: usize, side: usize) -> bool {
-    let s = side as i32;
+/// `p`: the window's picture, premultiplied.
+unsafe fn draw(w: usize, wide: usize, high: usize, p: &[u8]) -> bool {
+    let (wide, high) = (wide as i32, high as i32);
     let dc = CreateCompatibleDC(0);
-    let info = BitmapInfo { size: 40, w: s, h: -s, planes: 1, bits: 32, rest: [0; 7] };
+    let info = BitmapInfo { size: 40, w: wide, h: -high, planes: 1, bits: 32, rest: [0; 7] };
     let mut bits = std::ptr::null_mut();
     let bitmap = CreateDIBSection(dc, &info, 0, &mut bits, 0, 0);
     let mut done = false;
     if bitmap != 0 && !bits.is_null() {
-        let p = picture(side, true);
         std::ptr::copy_nonoverlapping(p.as_ptr(), bits, p.len());
         let old = SelectObject(dc, bitmap);
         // By each pixel's alpha.
-        done = UpdateLayeredWindow(w, 0, std::ptr::null(), &[s, s], dc, &[0, 0], 0, &[0, 0, 255, 1], 2) != 0;
+        done = UpdateLayeredWindow(w, 0, std::ptr::null(), &[wide, high], dc, &[0, 0], 0, &[0, 0, 255, 1], 2) != 0;
         SelectObject(dc, old);
     }
     if bitmap != 0 {
@@ -237,13 +283,21 @@ mod tests {
     fn the_arrow_is_coloured_inside_white_at_its_line_and_clear_around() {
         let p = picture(64, false);
         let at = |x: f32, y: f32| { let i = ((y * 64.0) as usize * 64 + (x * 64.0) as usize) * 4; [p[i + 2], p[i + 1], p[i], p[i + 3]] };
-        let [r, g, b, a] = at(0.30, 0.40);
+        let [r, g, b, a] = at(0.22, 0.45);
         assert!(b > r && r > g && a == 255, "{r} {g} {b} {a}");
         assert_eq!(at(0.95, 0.95)[3], 0);
         assert_eq!(at(0.02, 0.9)[3], 0);
-        assert!(p.chunks(4).any(|c| c == [255; 4]));
+        assert!(at(0.112, 0.4)[..3].iter().all(|&v| v > 150), "its line {:?}", at(0.112, 0.4));
         // Premultiplied: no colour above its alpha.
         assert!(picture(34, true).chunks(4).all(|c| c[..3].iter().all(|&v| v <= c[3])));
+    }
+
+    #[test]
+    fn the_patch_leans_and_is_see_through() {
+        let p = patch(100, 40);
+        let at = |x: usize, y: usize| p[(y * 100 + x) * 4 + 3];
+        assert_eq!((at(0, 0), at(99, 39), at(50, 20)), (0, 0, 56));
+        assert!(at(99, 0) > 40 && at(0, 39) > 40);
     }
 
     #[test]
@@ -260,7 +314,7 @@ mod tests {
         unsafe {
             let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
             let w = CreateWindowExW(0x0808_00A8, class.as_ptr(), std::ptr::null(), 0x8000_0000, 0, 0, 1, 1, 0, 0, 0, 0);
-            assert!(w != 0 && draw(w, 34), "{}", std::io::Error::last_os_error());
+            assert!(w != 0 && draw(w, 34, 34, &picture(34, true)), "{}", std::io::Error::last_os_error());
         }
     }
 }

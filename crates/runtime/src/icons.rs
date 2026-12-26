@@ -578,6 +578,9 @@ mod tests {
         assert_eq!(shop_hint_key("GAME_MENU_TAB_RIGHT_ALT", true, [0x51, 0x45]), Some(0x45));
         assert_eq!(shop_hint_key("GAME_MENU_ACCEPT", true, [0x51, 0x45]), None);
         assert_eq!(shop_hint_key("GAME_MENU_TAB_LEFT", false, [0x51, 0x45]), None);
+        // The add-on's shop layer shows Q before the shop is known as one, too.
+        let (addon, _) = Config::parse(include_str!("../../../addon/config/truekeys.ini"));
+        assert_eq!(layer_key_for_action(&addon, &["shop", "panel"], "GAME_MENU_TAB_LEFT"), Some(0x51));
         assert_eq!(shop_hint_key("SHOP_BUY", true, [0x51, 0x45]), None);
     }
 }
