@@ -54,77 +54,40 @@ impl Rows {
 #[derive(Default)]
 pub struct Tabs {
     want: Option<usize>,
-    pressed: Option<Pressed>,
-    /// For the log: when the tab was clicked, the keys pressed for it, and how many of them had to wait
-    /// the full time.
-    since: u64,
-    keys: u32,
-    waited: u32,
-}
-
-/// The last key: the tab and the list that were up, when, and the picture in which its tab was seen on
-/// and the one in which it was let go.
-struct Pressed {
-    from: usize,
-    list: u64,
-    at: u64,
-    seen: Option<u64>,
-    up: Option<u64>,
-}
-
-/// What to do with the keys for the tabs.
-#[derive(Debug, PartialEq)]
-pub enum TabKey {
-    /// The next one (to the right)?
-    Press(bool),
-    Release,
-    /// There: keys, how many waited the full time, milliseconds.
-    There(u32, u32, u64),
+    /// The tab and the list that were up at the last press, and when that was.
+    pressed: Option<(usize, u64, u64)>,
 }
 
 /// The tab's list is changed by the game apart from the tab, for each press of the key: a press before
 /// that has happened could be lost to it. Known to be enough without a look at the list.
 const TAB_MS: u64 = 160;
+/// The key down and up again.
+const TAB_LEAST_MS: u64 = 80;
 
 impl Tabs {
-    /// `on` = the tab that is on now, `list` = which list is up (0: none), `picture` = the game's pictures
-    /// so far. The key goes down, up once the game has answered, and down again as soon as the list is
-    /// there and the game has had pictures enough to see it up.
-    pub fn step(&mut self, clicked: Option<usize>, on: Option<usize>, list: u64, picture: u64, now: u64) -> Option<TabKey> {
+    /// `on` = the tab that is on now, `list` = which list is up (0: none). Returns the key to press: the next one (to the right)?
+    pub fn step(&mut self, clicked: Option<usize>, on: Option<usize>, list: u64, now: u64) -> Option<bool> {
         if clicked.is_some() {
-            (self.want, self.since, self.keys, self.waited) = (clicked, now, 0, 0);
+            (self.want, self.pressed) = (clicked, None);
         }
         let (Some(want), Some(on)) = (self.want, on) else { return None };
-        if let Some(p) = &mut self.pressed {
-            let since = now.saturating_sub(p.at);
-            if p.from == on {
-                if since > 700 {
-                    (self.want, self.pressed) = (None, None); // no answer: left at that
-                }
-                return None;
-            }
-            let seen = *p.seen.get_or_insert(picture);
-            let Some(up) = p.up else {
-                if picture == seen {
-                    return None;
-                }
-                p.up = Some(picture);
-                return Some(TabKey::Release);
-            };
-            let there = list != 0 && list != p.list;
-            if picture < up + 2 || !there && since < TAB_MS {
-                return None;
-            }
-            self.waited += u32::from(!there);
-            self.pressed = None;
-        }
         if want == on {
             self.want = None;
-            return (self.keys > 0).then(|| TabKey::There(self.keys, self.waited, now.saturating_sub(self.since)));
+            return None;
         }
-        self.pressed = Some(Pressed { from: on, list, at: now, seen: None, up: None });
-        self.keys += 1;
-        Some(TabKey::Press(want > on))
+        if let Some((from, old, at)) = self.pressed {
+            let since = now.saturating_sub(at);
+            if from == on && since > 700 {
+                self.want = None; // no answer: left at that
+                return None;
+            }
+            let there = list != 0 && list != old && since >= TAB_LEAST_MS;
+            if from == on || !there && since < TAB_MS {
+                return None;
+            }
+        }
+        self.pressed = Some((on, list, now));
+        Some(want > on)
     }
     pub fn busy(&self) -> bool {
         self.want.is_some()
@@ -167,28 +130,23 @@ mod tests {
 
     #[test]
     fn a_clicked_tab_is_reached_key_by_key() {
-        use TabKey::*;
         let mut t = Tabs::default();
-        assert_eq!(t.step(None, Some(0), 7, 0, 1000), None);
-        assert_eq!(t.step(Some(1), Some(1), 7, 0, 1000), None, "on already");
-        // Down; answered: held one picture more, up, down again once the list is there and two are drawn.
-        assert_eq!(t.step(Some(2), Some(0), 7, 10, 1000), Some(Press(true)));
-        assert_eq!((t.step(None, Some(0), 7, 11, 1016), t.step(None, None, 0, 11, 1020)), (None, None));
-        assert_eq!((t.step(None, Some(1), 7, 12, 1033), t.step(None, Some(1), 7, 12, 1040)), (None, None));
-        assert_eq!((t.step(None, Some(1), 8, 13, 1050), t.step(None, Some(1), 8, 14, 1066)), (Some(Release), None));
-        assert_eq!(t.step(None, Some(1), 8, 15, 1083), Some(Press(true)));
-        // No list yet: waits for it. The list as before: waits the full time.
-        assert_eq!((t.step(None, Some(2), 0, 16, 1100), t.step(None, Some(2), 0, 17, 1116)), (None, Some(Release)));
-        assert_eq!((t.step(None, Some(2), 0, 25, 1200), t.busy()), (None, true));
-        assert_eq!((t.step(None, Some(2), 0, 30, 1243), t.busy()), (Some(There(2, 1, 243)), false));
-        // Another tab clicked on the way: not before the key that is down has done its work.
-        assert_eq!(t.step(Some(5), Some(2), 7, 40, 2000), Some(Press(true)));
-        assert_eq!((t.step(Some(1), Some(3), 8, 41, 2016), t.step(None, Some(3), 8, 42, 2033)), (None, Some(Release)));
-        assert_eq!((t.step(None, Some(3), 8, 43, 2050), t.step(None, Some(3), 8, 44, 2066)), (None, Some(Press(false))));
-        // No answer: given up, and the next click works.
-        assert_eq!((t.step(None, Some(3), 8, 90, 2767), t.busy()), (None, false));
-        assert_eq!(t.step(Some(4), Some(3), 8, 91, 2800), Some(Press(true)));
+        assert_eq!(t.step(None, Some(0), 7, 1000), None);
+        assert_eq!((t.step(Some(2), Some(0), 7, 1000), t.step(None, Some(0), 7, 1100)), (Some(true), None));
+        assert_eq!((t.step(None, None, 7, 1150), t.step(None, Some(1), 7, 1200)), (None, Some(true)));
+        assert_eq!((t.step(None, Some(2), 7, 1400), t.step(None, Some(2), 7, 9000)), (None, None));
+        assert_eq!(t.step(Some(0), Some(2), 7, 9100), Some(false));
+        assert_eq!((t.step(None, Some(2), 7, 9900), t.step(None, Some(1), 7, 9950)), (None, None), "no answer: given up");
+        // As soon as the new list is up, but not while there is none.
+        let mut t = Tabs::default();
+        assert_eq!(t.step(Some(3), Some(0), 7, 1000), Some(true));
+        assert_eq!((t.step(None, Some(1), 0, 1090), t.step(None, Some(1), 8, 1100)), (None, Some(true)));
+        assert_eq!((t.step(None, Some(2), 9, 1150), t.step(None, Some(2), 9, 1185)), (None, Some(true)));
+        assert!(t.busy() && t.step(None, Some(3), 9, 1200).is_none() && !t.busy());
+        let mut t = Tabs::default();
+        assert_eq!(t.step(Some(1), Some(1), 7, 9960), None);
     }
+
     #[test]
     fn the_smallest_box_under_the_pointer_counts() {
         let b = [[0.0, 0.0, 100.0, 100.0], [10.0, 10.0, 20.0, 20.0], [50.0, 50.0, 5.0, 5.0]];

@@ -1075,8 +1075,6 @@ pub static PANEL_TAB_ON: AtomicUsize = AtomicUsize::new(0);
 pub static PANEL_LIST: AtomicU64 = AtomicU64::new(0);
 /// On the way to a clicked tab: a look at every picture.
 pub static PANEL_FAST: AtomicBool = AtomicBool::new(false);
-/// The game's pictures looked at so far.
-pub static PICTURES: AtomicU64 = AtomicU64::new(0);
 /// The wheel's turns (120 a notch, more than 0 = up), how far one goes (percent of a row), and what is
 /// left of them for the arrow keys: a list that does not scroll in a frame known here.
 pub static PANEL_TURN: AtomicI32 = AtomicI32::new(0);
@@ -1259,10 +1257,7 @@ fn panel(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String)) {
     let mut on = (0..tabs.len()).filter(|&i| r32(tabs[i] + TAB_ON) == 1);
     let on_now = on.next().filter(|_| on.next().is_none()).map_or(0, |i| i + 1);
     PANEL_TAB_ON.store(on_now, Ordering::Relaxed);
-    let list = all.iter().fold(all.len() as u64, |n, (f, _)| {
-        let id = if let Act::Row { id, .. } = f.act { id as u64 } else { 0 };
-        n.wrapping_mul(0x100_0000_01B3) ^ f.own as u64 ^ id << 48
-    });
+    let list = all.iter().fold(all.len() as u64, |n, (f, _)| n.wrapping_mul(0x100_0000_01B3) ^ f.own as u64);
     PANEL_LIST.store(list, Ordering::Relaxed);
     let flags: Vec<u32> = tabs.iter().map(|w| r32(w + TAB_ON)).collect();
     if flags != h.flags && h.told < 40 {
@@ -1386,7 +1381,6 @@ unsafe extern "system" fn frame(job: usize) {
     } else if let Some((at, now)) = crate::panel_pointer() {
         let base = BASE.load(Ordering::Acquire);
         panel(base, at, now, &mut |l| crate::note(&l));
-        PICTURES.fetch_add(1, Ordering::Release);
         keep(base, now);
     }
     std::mem::transmute::<usize, unsafe extern "system" fn(usize)>(NEXT_FRAME.load(Ordering::Acquire))(job);

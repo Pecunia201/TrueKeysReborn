@@ -222,8 +222,7 @@ unsafe extern "system" fn key_state(vk: i32) -> i16 {
 const PRESS_MS: u64 = 100;
 /// One press of a key in a shop.
 const KEY_MS: u64 = 70;
-/// At most: it is let go as soon as the game has answered.
-const TAB_KEY_MS: u64 = 100;
+const TAB_KEY_MS: u64 = 45;
 fn press(key: &AtomicU64) {
     press_for(key, PRESS_MS);
 }
@@ -519,14 +518,8 @@ fn watch() {
                 hover::PANEL_TAB.store(0, Ordering::Relaxed);
                 log(&format!("shop / wardrobe: tab {to:?} clicked, {:?} is on", tab(&hover::PANEL_TAB_ON)));
             }
-            let (list, picture) = (hover::PANEL_LIST.load(Ordering::Relaxed), hover::PICTURES.load(Ordering::Acquire));
-            match tabs.step(to, tab(&hover::PANEL_TAB_ON), list, picture, now) {
-                Some(panel::TabKey::Press(right)) => press_for(if right { &TAB_RIGHT } else { &TAB_LEFT }, TAB_KEY_MS),
-                Some(panel::TabKey::Release) => [&TAB_LEFT, &TAB_RIGHT].iter().for_each(|k| k.store(0, Ordering::Relaxed)),
-                Some(panel::TabKey::There(keys, waited, ms)) => {
-                    log(&format!("shop / wardrobe: there after {keys} keys, {ms} ms ({waited} without a new list)"));
-                }
-                None => {}
+            if let Some(right) = tabs.step(to, tab(&hover::PANEL_TAB_ON), hover::PANEL_LIST.load(Ordering::Relaxed), now) {
+                press_for(if right { &TAB_RIGHT } else { &TAB_LEFT }, TAB_KEY_MS);
             }
             hover::PANEL_FAST.store(tabs.busy(), Ordering::Relaxed);
             if let Some(up) = rows.step(hover::PANEL_STEP.swap(0, Ordering::Relaxed), now, 260) {
