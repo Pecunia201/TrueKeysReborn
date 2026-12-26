@@ -1,4 +1,10 @@
-What's new since 1.0.0:
+What's new since 1.0.1:
+
+- **The mouse stays with the phone on a motorbike.** It could turn the camera instead, until the phone was put away.
+- **Q goes to the previous tab on the phone**, in Snapmatic for one, as E goes to the next. So Q doesn't open the radio
+  while you browse the phone.
+
+New in 1.0.1:
 
 - **Back is left Ctrl again** outside the phone, as in truekeys: hold it to leave the wardrobe, shops and the like.
   Backspace still goes back on the phone and in its camera.
