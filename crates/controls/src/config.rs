@@ -1702,6 +1702,20 @@ WheelUp = SNIPER_ZOOM_IN_SECONDARY
         for (key, is) in [("Enter", "Space"), ("Mouse1", "Space"), ("WheelUp", "Up"), ("WheelDown", "Down"), ("Delete", "LCtrl"), ("Mouse2", "LCtrl"), ("Q", "F13")] {
             assert_eq!(keys(&panel, key), [vk(is)], "{key}");
         }
+        // The mouse up / down in the radio menu: Q, held for it, keeps its job meanwhile.
+        for state in ["foot", "car", "motorbike"] {
+            let q = c.chain(state, false);
+            let job = format!("{:?}", c.lookup(&q, vk("Q")));
+            for (key, action) in [("Insert", "HUD_QUICK_SELECT_STICK_UP"), ("Mouse5", "HUD_QUICK_SELECT_STICK_DOWN")] {
+                for held in [[vk("Q"), vk(key)], [vk(key), vk("Q")]] {
+                    let (with, _) = c.with_held_layers(q.clone(), &[], &held);
+                    assert_eq!(format!("{:?}", c.lookup(&with, vk("Q"))), job, "{state} {key}");
+                }
+                let (radio, on) = c.with_held_layers(q.clone(), &[], &[vk("Q")]);
+                assert_eq!(on, ["radio"]);
+                assert!(c.lookup(&radio, vk(key)).unwrap().iter().any(|t| matches!(&t.what, What::Action(n, ..) if n == action)), "{state} {key}");
+            }
+        }
         // With the pointer out: the left button and the wheel do nothing by themselves.
         let (shop, on) = c.with_held_layers(c.chain("foot", false), &[], &[vk("End"), vk("Mouse3")]);
         assert_eq!(on, ["panel", "shop"]);

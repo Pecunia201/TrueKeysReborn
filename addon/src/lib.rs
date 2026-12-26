@@ -801,7 +801,8 @@ unsafe extern "system" fn hook(handle: isize, command: u32, data: *mut u8, size:
     let mode = if mouse == 1 { Mode::Radio } else { Mode::Switch };
     match step {
         Step::Up => press(&INSERT),
-        Step::Down => press(&END),
+        // Mouse5, not End: that brings [panel] in, whose Q would let go of the radio's.
+        Step::Down => press(&TAB_RIGHT),
         Step::Left | Step::Right => station(step == Step::Left),
     }
     if !LOGGED[mode as usize].swap(true, Ordering::Relaxed) {
