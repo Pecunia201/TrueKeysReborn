@@ -68,7 +68,7 @@ impl Host {
             Host::Lmb => "LMB",
             Host::LarpCity => "LarpCity",
             Host::Tequila => "Tequila",
-            Host::Vodka => "VODKA",
+            Host::Vodka => "VODKA / Vodka Continued",
             #[cfg(not(windows))]
             Host::Pengvin => "PengVIn",
             Host::Other => "Other",
@@ -83,7 +83,7 @@ impl Host {
             Host::Lmb => "In LMB's launcher, turn Keyboard and mouse off.",
             Host::LarpCity => "In LarpCity's settings (F10, Controls), set Input mode to Gamepad. It counts from the next start.",
             Host::Tequila => "In Tequila's settings (F10), set Input mode to Gamepad. It counts from the next start.",
-            Host::Vodka => "Nothing else to set: installing turns VODKA's own keyboard and mouse mode off.",
+            Host::Vodka => "Installing turns its own keyboard and mouse mode off. In Vodka Continued, keep Settings, Graphics, Renderer on Normal: with Native, no keys would work.",
             #[cfg(not(windows))]
             Host::Pengvin => "Nothing else to set: installing turns PengVIn's own keyboard and mouse mode off. The mouse extras don't run there.",
             Host::Other => "If your host has its own keyboard and mouse mode, turn it off. If nothing changes in the game, the host isn't compatible: Uninstall puts everything back.",

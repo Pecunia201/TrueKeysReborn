@@ -1,3 +1,11 @@
+New in 1.0.5:
+
+- **Vodka Continued** is on the host list, with VODKA. Its key settings file is accepted with section lines too. Keep its
+  renderer on **Normal**: the experimental Native one doesn't load truekeys. Checked against the code of its version
+  1.1.2, not tried in the game yet.
+
+The controls are the same as in 1.0.4.
+
 New in 1.0.4:
 
 - **The fixes from truekeys 0.6.3** are in. Most are for hosts other than Darner, which has a truekeys of its own built
@@ -33,7 +41,7 @@ New in 1.0.1:
 isn't on the list, pick **Other**. **Linux:** the one file without an ending. What each host needs: the
 [README](https://github.com/Pecunia201/TrueKeysReborn#install).
 
-Made and played on Darner v2026.12.25.01. Other hosts, LMB, LarpCity, Tequila and VODKA among them, haven't been tried
+Made and played on Darner v2026.12.25.01. Other hosts, LMB, LarpCity, Tequila, VODKA and Vodka Continued among them, haven't been tried
 yet: please open an issue and say how it went.
 
 A fork of [truekeys](https://github.com/FiveNine/truekeys) by FiveNine and contributors, under the GPL-3.0. Checksums are

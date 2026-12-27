@@ -8,14 +8,37 @@ pub const MAX_BINDINGS: usize = 1 << 20;
 
 /// A launcher may create an empty custom profile or use keys from another VODKA
 /// version. Reject obvious mismatches without keeping a second list of supported keys.
+/// Vodka Continued passes over `[section]` lines. Other programs' files have them too, so they
+/// only count as VODKA's when its own settings are there.
 pub fn flat_profile(text: &str) -> bool {
+    let sections = stock_bindings(text);
     text.trim_start_matches('\u{feff}').lines().all(|line| {
         let code = line.split('#').next().unwrap_or("").trim();
-        code.is_empty() || code.split_once('=').is_some_and(|(name, value)| {
+        code.is_empty() || (sections && code.starts_with('[') && code.ends_with(']')) || code.split_once('=').is_some_and(|(name, value)| {
             let key = name.trim();
             !key.is_empty() && !key.starts_with('[') && (!key.eq_ignore_ascii_case("Enabled") || flag(value).is_some())
         })
     })
+}
+
+/// A generic bindings.ini or an invalid Enabled setting is not enough evidence.
+pub fn stock_bindings(text: &str) -> bool {
+    let (mut aim, mut controls) = (false, false);
+    for line in text.trim_start_matches('\u{feff}').lines() {
+        let code = line.split('#').next().unwrap_or("").trim();
+        let Some((name, value)) = code.split_once('=') else { continue };
+        let key = name.trim();
+        if flag(value).is_none() {
+            if key.eq_ignore_ascii_case("Enabled") {
+                return false;
+            }
+            continue;
+        }
+        aim |= key.eq_ignore_ascii_case("NativeAim");
+        controls |= ["KeyboardDriving", "NativeActions", "AircraftTenkeyless", "WheelWeaponSwitch"]
+            .iter().any(|k| key.eq_ignore_ascii_case(k));
+    }
+    aim && controls
 }
 
 const MARKER: &str = "Enabled = 0  # truekeys; before: ";

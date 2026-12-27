@@ -23,7 +23,7 @@ use alloc::vec::Vec;
 
 #[path = "vodka_ini.rs"]
 mod bindings;
-use bindings::{flag, flat_profile, mode_on, switch_back, switch_off, MAX_BINDINGS};
+use bindings::{flag, flat_profile, mode_on, stock_bindings, switch_back, switch_off, MAX_BINDINGS};
 
 // read_file can return None on error or a short buffer after a partial read.
 // Never round-trip a lossy decoding through a player's settings file.
@@ -72,26 +72,6 @@ pub fn own_files(exe: &[u16], data: Option<&[u16]>) -> Vec<Vec<u16>> {
         out.push(file(&d[..end], "\\larp\\bindings.ini"));
     }
     out
-}
-
-/// A generic bindings.ini or an invalid Enabled setting is not enough evidence.
-fn stock_bindings(text: &str) -> bool {
-    let (mut aim, mut controls) = (false, false);
-    for line in text.trim_start_matches('\u{feff}').lines() {
-        let code = line.split('#').next().unwrap_or("").trim();
-        let Some((name, value)) = code.split_once('=') else { continue };
-        let key = name.trim();
-        if flag(value).is_none() {
-            if key.eq_ignore_ascii_case("Enabled") {
-                return false;
-            }
-            continue;
-        }
-        aim |= key.eq_ignore_ascii_case("NativeAim");
-        controls |= ["KeyboardDriving", "NativeActions", "AircraftTenkeyless", "WheelWeaponSwitch"]
-            .iter().any(|k| key.eq_ignore_ascii_case(k));
-    }
-    aim && controls
 }
 
 fn disabled(mnk: Option<&str>, mousse: Option<&str>) -> bool {
@@ -264,8 +244,13 @@ mod tests {
         for profile in ["", "# new", "\u{feff}Enabled = 1", "Sprint = Shift\nA = ", "NewAction = Q\n"] {
             assert!(flat_profile(profile));
         }
-        for bad in ["[options]\nEnabled = 1", "[render]\nNativeAim=1\nKeyboardDriving=1",
-            "Enabled = ?", "not a setting", "= missing name"] {
+        // Vodka Continued passes over section lines: fine in a file that is VODKA's by its settings.
+        for profile in ["[Aim]\nNativeAim = 1\n[Keys]  # mine\nNativeActions = 1\nEnabled = 1", "\u{feff}[a=b]\r\nNativeAim=1\r\nKeyboardDriving=0"] {
+            assert!(flat_profile(profile));
+            round(profile);
+        }
+        for bad in ["[options]\nEnabled = 1", "[render]\nNativeAim = 1", "[render\nNativeAim=1\nKeyboardDriving=1",
+            "[a]\nNativeAim=1\nKeyboardDriving=1\nEnabled = ?", "Enabled = ?", "not a setting", "= missing name"] {
             assert!(!flat_profile(bad));
         }
     }

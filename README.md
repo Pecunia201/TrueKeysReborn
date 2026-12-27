@@ -91,9 +91,13 @@ off. It counts from the next start. Then pick **LarpCity** and install into the 
 In Tequila's settings (F10), set **Input mode** to **Gamepad**, so that its own keyboard and mouse mode is off. It counts
 from the next start. Then pick **Tequila** and install into the game folder.
 
-### VODKA
+### VODKA and Vodka Continued
 
-Pick **VODKA** and install into the game folder. That also switches VODKA's own keyboard and mouse mode off.
+Pick **VODKA / Vodka Continued** and install into the game folder. That also switches its own keyboard and mouse mode
+off. If the game says so at the first start, restart it once.
+
+In Vodka Continued, keep **Settings → Graphics → Renderer** on **Normal**. The experimental **Native** renderer doesn't
+load truekeys, and with its own keyboard mode off no keys would work there. To play with Native, press **Uninstall** first.
 
 ### PengVIn (Linux)
 
@@ -157,6 +161,7 @@ The same one as truekeys. The installer refuses any other.
 | Darner v2026.12.25.01 | Made and played on it, up to add-on 0.18.1. Newer ones have passed their automatic tests |
 | Other Darner versions | Not tried |
 | LMB, LarpCity, Tequila | Not tried. The steps come from reading their code. LarpCity Neo is a different program and wasn't checked |
+| Vodka Continued | Not tried in the game. Checked against the code of 1.1.2 |
 | VODKA, PengVIn | Not tried. The steps are truekeys' own |
 | Other hosts | Not tried |
 

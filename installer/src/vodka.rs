@@ -217,6 +217,25 @@ mod tests {
         std::fs::remove_dir_all(&d).unwrap();
     }
 
+    /// What Vodka Continued's launcher writes (shortened), and one sorted into sections by hand.
+    #[test]
+    fn vodka_continueds_file_goes_off_and_back() {
+        let d = std::env::temp_dir().join(format!("truekeys-installer-test-vodka-continued-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join(FILE);
+        let launcher = "# Enabled = 0 disables VODKA's mouse and keyboard input.\nEnabled = 1\nSensitivity = 0.135\nNativeAim = 1\nPrompts = auto\nKeyboardDriving = 1\nNitro = none\nA = Shift, Enter\n";
+        let sections = "[Aim]\r\nNativeAim = 1\r\n\r\n[Keys]\r\nNativeActions = 1\r\nA = Shift, Enter\r\n";
+        for text in [launcher, sections] {
+            std::fs::write(&p, text).unwrap();
+            check_in(&d, true).unwrap();
+            switch_off_in(&d, &mut vec![]).unwrap();
+            assert!(!mode_on(&std::fs::read_to_string(&p).unwrap()));
+            switch_back_in(&d, &mut vec![]).unwrap();
+            assert_eq!(std::fs::read_to_string(&p).unwrap(), text);
+        }
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
     #[test]
     fn a_busy_profile_keeps_its_temporary_file_and_original_settings() {
         let d = std::env::temp_dir().join(format!("truekeys-installer-test-vodka-busy-{}", std::process::id()));
