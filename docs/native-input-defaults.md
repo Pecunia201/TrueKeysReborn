@@ -76,7 +76,7 @@ These are the defaults of [`native-bindings.example.ini`](native-bindings.exampl
 | Next camera, CAMERA 1 / 2 / 3 (in camera menu) | Space | `INPUT_NEXT_CAMERA` |
 | Focus (on animals) | RMB | `INPUT_FOCUS_CAM`, `INPUT_FOCUS_CAM_HOLD`, `INPUT_INTERACT_LOCKON` |
 | Special ability | Caps Lock | `INPUT_SPECIAL_ABILITY` |
-| Character selector (hold) | Alt | `INPUT_SHOW_SWITCH_CHARACTER` |
+| Character selector (hold; a tap is the minimap) | Alt | `INPUT_SHOW_SWITCH_CHARACTER` |
 | Radio on foot (hold, with headphones on; a tap is cover) | Q | `INPUT_PLAYER_MENU` |
 | Radio on / off (on foot) | E | `INPUT_ON_FOOT_RADIO_ON_OFF` |
 | Radio volume down (in radio menu) | R | `INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_DECREASE` |
@@ -85,8 +85,8 @@ These are the defaults of [`native-bindings.example.ini`](native-bindings.exampl
 | Radio tab right (in radio menu) | Wheel down | `INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_NEXT` |
 | Next character (in selector) | Middle mouse, or a flick of the mouse to a side | `INPUT_SCRIPT_RB`, `INPUT_SWITCH_CHARACTER` |
 | Map | M | `View` |
-| Minimap (hold for camera menu) | Z | `DpadDown` |
-| Context action / Interact | E | `INPUT_CONTEXT`, `INPUT_LOOT`, `INPUT_LOOT2`, `INPUT_CONTEXT_Y`, `INPUT_INTERACT_LOCKON_Y`, `INPUT_INTERACT_LOCKON_ROB`, `INPUT_SHOP_BUY`, `INPUT_MINIGAME_ACTION` (keypads), `INPUT_SCRIPT_RDOWN` (scene prompts) |
+| Minimap (hold for camera menu) | Z, or a tap of Alt | `DpadDown` |
+| Context action / Interact | E | `INPUT_CONTEXT`, `INPUT_LOOT`, `INPUT_LOOT2`, `INPUT_DYNAMIC_SCENARIO`, `INPUT_ROBBERY_INSPECT`, `INPUT_TALK`, `INPUT_IGNITE`, `INPUT_PICKUP`, `INPUT_SCRIPT_RUP`, `Y`, `INPUT_CONTEXT_Y`, `INPUT_INTERACT_LOCKON_Y`, `INPUT_INTERACT_LOCKON_ROB`, `INPUT_SHOP_BUY`, `INPUT_MINIGAME_ACTION` (keypads) (scene prompts) |
 | Binoculars / flashlight / fishing rod | 5 | `WeaponSlot7` |
 | Flashlight (on foot, not aiming) | H | `WeaponFlashlight` |
 | Take a smoke (the one picked in the weapon wheel) | Shift+1 | `ItemSmoke` |
@@ -119,7 +119,7 @@ These are the defaults of [`native-bindings.example.ini`](native-bindings.exampl
 | Move right | D | `MoveRight` |
 | Sprint | Shift | `LS` |
 | Jump | Space | `A` |
-| Enter / Exit vehicle | F | `Y` |
+| Enter / Exit vehicle | F | `INPUT_ENTER`, `INPUT_VEH_EXIT` and those after them |
 | Crouch / Stealth | Ctrl | `B`, `INPUT_DUCK` |
 | Look behind | C | `RS` |
 | Dive | Ctrl | `INPUT_DIVE` |
@@ -282,7 +282,7 @@ And its settings:
 
 | Row in the tab | Default | Lines in the file |
 |---|---|---|
-| Use phone | MMB (`Mouse3`) | `INPUT_PHONE` |
+| Use phone | MMB (`Mouse3`), Up arrow | `INPUT_PHONE` |
 | Car scanner app (hold) | MMB held | `INPUT_PHONE_CAMERA` (a controller's D-pad up held); `none` keeps the Up arrow off it |
 | Move / select by mouse (hold / click, phone out) | MMB | `PhoneMouse`; in touch mode, held: the camera |
 | Camera zoom in (phone camera, photo mode) | Wheel up | `PhotoZoomIn` |
@@ -351,6 +351,7 @@ Actions that read the right stick in a minigame get the mouse through a built-in
 | The seven `INPUT_MINIGAME_POOL_*` actions | X / Y | pool |
 
 - **Position mode:** the mouse sets the stick's position and it stays there when the mouse stops (accumulated, unit circle). The hotwire ring's two actions (`INPUT_0xBD2044F6` / `INPUT_0x1AAAE62A`) are not in the table; the example ini lists them in its `MousePointing` line.
+- **Our pointer** comes first there: where such a screen, or the wardrobe, has a list, the mouse is a pointer on it (left takes, the wheel scrolls, right goes back, held it leaves). Hold the middle button for the camera as below. In a vehicle there is no pointer.
 - **Turn mode:** a shop's camera screen only, while the action that turns its camera is on (tattoo parlor, barber). The shop's other screens (its tabs, the buy popup) keep the menu pointer and its left click. The mouse moves the camera and it stays where the mouse leaves it (the right stick held at that lean): left / right at the tattoo parlor, every way at the barber. In a vehicle (the tuner's garage) the camera circles the car instead: it turns with the mouse's moves and stops when the mouse does, as in photo mode. W / S are the D-pad's up / down there, the tattoo styles (`ShopListUp` / `ShopListDown`, the F2 rows Shop styles up / down). Hold the left mouse to zoom in and the right mouse to zoom out (the triggers). The right mouse is not back on this screen; Ctrl (the B button's key) is.
 - **Reel mode:** fishing. Position mode, but only while the aim button (right mouse) is held: roll the mouse in small circles to wind the line in. The camera stands still meanwhile.
 - **Delta mode:** the mouse's motion of each frame is the stick, so it returns to rest when the mouse stops. Where the game keeps the camera's look on as well (the gas pump's refuel), the mouse also turns the camera, as a controller's right stick does there.
@@ -361,7 +362,7 @@ Actions that read the right stick in a minigame get the mouse through a built-in
 Any of the seven `INPUT_MINIGAME_POOL_*` actions in the table marks the table's game. While it runs and the aim button (right mouse) is held:
 
 - **Aim:** the mouse's X turns the aim, as far as the mouse goes (`AIM_PER_COUNT` in `native_pool.rs`), and up to `AIM_FAST_GAIN` times as far when it goes quickly. The title turns it by rate, so the right stick is held until the turn is made; it stops with the mouse, and a move the other way drops what is left.
-- **Cue tip:** hold Space (or the spin key, Y, F by default) and the mouse sets the tip, a held position in the unit disc, on the left stick the placement actions read. Space places the ball outside the aim and sets the tip inside it (only one hears a press).
+- **Cue tip:** hold Space (or the spin key, Y, E by default) and the mouse sets the tip, a held position in the unit disc, on the left stick the placement actions read. Space places the ball outside the aim and sets the tip inside it (only one hears a press).
 - **Table camera (from above):** the RS key (C by default, the `RS` line) at the table and for a few seconds after, not right mouse: the camera is the focus action (`INPUT_FOCUS_CAM`), which is on right mouse elsewhere, and right mouse is the aim at the table.
 - **Placing the ball:** WASD (the `Move*` keys) move it in straight lines (they do not walk while the ball is placed: the place action's key, Space by default, goes in and out of it); `INPUT_MINIGAME_POOL_REPOSITION_CUE_BALL_LR` / `_UD` and `INPUT_MINIGAME_POOL_SHOOT_UD` each have an axis source of their own (an `Axis` line overrides the keys; the stroke defaults to S back, W forward).
 - **Aim lock:** with the left mouse held the mouse's X never turns the aim. With no click the mouse only aims; there is no stroke without a click.

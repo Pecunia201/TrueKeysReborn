@@ -2,12 +2,15 @@
 //! - The phone (`PhoneMouseMode = glide`): the mouse goes from item to item with nothing drawn on the screen
 //!   ([`hover`], [`pointer`]); where the items are not known it makes the phone's own steps ([`phone`]).
 //! - The radio while its key is held, on foot on the cover key too, and the character picker ([`held`]).
+//! - A pointer in shops and the wardrobe ([`shop`]).
 #![allow(unsafe_op_in_unsafe_fn)]
 
+mod cursor;
 pub mod held;
 pub mod hover;
 mod phone;
 mod pointer;
+pub mod shop;
 mod steps;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
@@ -43,6 +46,7 @@ fn now_ms() -> u64 {
 pub fn install(base: usize) {
     if hover::check(base) {
         larp_hle::mouselook::before_menus(frame);
+        larp_hle::mouselook::after_menus(shop::up, shop::after);
     } else {
         tracing::warn!("phone: items are not picked directly (the title's code is not as expected): one step at a time");
     }
@@ -51,6 +55,7 @@ pub fn install(base: usize) {
 /// On the menus' thread, before their input job.
 fn frame() {
     hover::watch();
+    shop::before();
     if !UP.load(Relaxed) {
         return;
     }

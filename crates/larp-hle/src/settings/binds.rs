@@ -96,7 +96,7 @@ const ROWS: &[(&str, &str, Option<usize>, &[&str])] = &[
     ("bind-next-character", GENERAL, None, &["INPUT_SCRIPT_RB", "INPUT_SWITCH_CHARACTER"]),
     ("bind-map", GENERAL, None, &["View"]),
     ("bind-minimap", GENERAL, None, &["DpadDown"]),
-    ("bind-interact", GENERAL, None, &["INPUT_CONTEXT", "INPUT_LOOT", "INPUT_LOOT2", "INPUT_CONTEXT_Y", "INPUT_INTERACT_LOCKON_Y", "INPUT_INTERACT_LOCKON_ROB", "INPUT_SHOP_BUY", "INPUT_MINIGAME_ACTION", "INPUT_SCRIPT_RDOWN"]),
+    ("bind-interact", GENERAL, None, &["Y", "INPUT_CONTEXT", "INPUT_LOOT", "INPUT_LOOT2", "INPUT_CONTEXT_Y", "INPUT_INTERACT_LOCKON_Y", "INPUT_INTERACT_LOCKON_ROB", "INPUT_SHOP_BUY", "INPUT_MINIGAME_ACTION", "INPUT_DYNAMIC_SCENARIO", "INPUT_ROBBERY_INSPECT", "INPUT_TALK", "INPUT_IGNITE", "INPUT_PICKUP", "INPUT_SCRIPT_RUP"]),
     ("bind-gadgets", GENERAL, None, &["WeaponSlot7"]),
     ("bind-flashlight", GENERAL, None, &["WeaponFlashlight"]),
     ("bind-smoke", GENERAL, None, &["ItemSmoke"]),
@@ -125,7 +125,7 @@ const ROWS: &[(&str, &str, Option<usize>, &[&str])] = &[
     ("bind-right", MOVE, None, &["MoveRight"]),
     ("bind-sprint", MOVE, None, &["LS"]),
     ("bind-jump", MOVE, None, &["A"]),
-    ("bind-enter-vehicle", MOVE, None, &["Y"]),
+    ("bind-enter-vehicle", MOVE, None, &["INPUT_ENTER", "INPUT_VEH_EXIT", "INPUT_QUICK_SWAP_WEAPON", "INPUT_VEH_RAPPEL", "INPUT_VEH_PUBLIC_TRANSPORT_PRY_OPEN_ON_DOOR", "INPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY", "INPUT_RADIAL_MENU_SHORTCUT_RUP", "INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_CYCLE", "INPUT_FRONTEND_Y", "INPUT_FRONTEND_RUP", "INPUT_GAME_MENU_EXTRA_OPTION", "INPUT_MAP_POI"]),
     ("bind-crouch", MOVE, None, &["B", "INPUT_DUCK"]),
     ("bind-look-behind", MOVE, None, &["RS"]),
     ("bind-dive", MOVE, None, &["INPUT_DIVE"]),
@@ -241,7 +241,7 @@ const ROWS: &[(&str, &str, Option<usize>, &[&str])] = &[
 ];
 
 /// Lines with no row: the mouse wheel steps through the phone.
-const HIDDEN: [&str; 2] = ["INPUT_GAME_MENU_LEFT", "INPUT_GAME_MENU_RIGHT"];
+const HIDDEN: [&str; 3] = ["INPUT_SCRIPT_RDOWN", "INPUT_GAME_MENU_LEFT", "INPUT_GAME_MENU_RIGHT"];
 
 /// Esc always pauses (native input adds it to the `Menu` button), so the
 /// "Pause" row neither shows it nor keeps it.

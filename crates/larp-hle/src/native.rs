@@ -692,9 +692,16 @@ pub(crate) fn set_menu_pointer(on: bool) {
     MENU_POINTER.store(on, Relaxed);
 }
 
-/// Whether the layer's menu pointer has the mouse now.
+/// The mod's own pointer on a shop's camera screen has the mouse, its buttons and its wheel.
+static SHOP_POINTER: AtomicBool = AtomicBool::new(false);
+
+pub fn set_shop_pointer(on: bool) {
+    SHOP_POINTER.store(on, Relaxed);
+}
+
+/// Whether the layer's menu pointer has the mouse now, or the mod's in a shop.
 pub fn menu_pointer() -> bool {
-    MENU_POINTER.load(Relaxed)
+    MENU_POINTER.load(Relaxed) || SHOP_POINTER.load(Relaxed)
 }
 
 /// Whether the title shows its weapon / equipment / radio wheel now.

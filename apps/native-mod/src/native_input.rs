@@ -89,7 +89,7 @@ pub(crate) const DEFAULT_BINDINGS: &str = include_str!("../../../docs/native-bin
 
 /// Lines of ours that came after the first version, added to a file that does not have them (an
 /// empty one, `SteadyAim =`, stays as it is).
-pub(crate) const LATER_LINES: [(&str, &str); 23] = [(
+pub(crate) const LATER_LINES: [(&str, &str); 26] = [(
     "SteadyAim",
     "# Steady aim: while it is held, the mouse turns slower when zoomed in through sights, an optic or a scope (how
 # much is in the menu, or SteadyAimSensitivity in bindings.ini). Its key does not also sprint there.
@@ -253,6 +253,38 @@ ShopListDown = S
 TriggerBoxPinUp = WheelUp
 TriggerBoxPinDown = WheelDown
 TriggerBoxBigStep = Shift
+",
+), (
+    "INPUT_DYNAMIC_SCENARIO",
+    "# Interact on E too: what a scene in the world offers, looking at things in a robbery, talking to someone.
+INPUT_DYNAMIC_SCENARIO = none, E
+INPUT_ROBBERY_INSPECT = none, E
+INPUT_TALK = none, E
+INPUT_IGNITE = none, E
+# Dropped weapons.
+INPUT_PICKUP = none, E
+",
+), (
+    "INPUT_SCRIPT_RUP",
+    "# A script's prompt on a controller's Y (a wardrobe, a door).
+INPUT_SCRIPT_RUP = none, E
+",
+), (
+    "INPUT_ENTER",
+    "# F: getting in and out of vehicles, and the few other uses of a controller's Y that are not interacting.
+INPUT_ENTER = none, F
+INPUT_VEH_EXIT = none, F
+INPUT_QUICK_SWAP_WEAPON = none, F
+INPUT_VEH_RAPPEL = none, F
+INPUT_VEH_PUBLIC_TRANSPORT_PRY_OPEN_ON_DOOR = none, F
+INPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY = none, F
+INPUT_RADIAL_MENU_SHORTCUT_RUP = none, F
+INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_CYCLE = none, F
+# In menus E is the next tab: their Y stays on F.
+INPUT_FRONTEND_Y = none, F
+INPUT_FRONTEND_RUP = none, F
+INPUT_GAME_MENU_EXTRA_OPTION = none, F
+INPUT_MAP_POI = none, F
 ",
 )];
 
@@ -1457,12 +1489,22 @@ fn camera_pad(live: &native_live::Live, menu: bool, cinematic: bool, photo: bool
     }
     if cinematic {
         for &(bit, source, name) in &NATIVE_PAD {
-            if matches!(name, "DpadDown" | "LB" | "Y" | "Menu") && button(source) {
+            // Y is getting out there, whose key is its own; Y's own key is the horn's too.
+            let on = match live.actions.get(&exit_hash()).filter(|_| name == "Y") {
+                Some(exit) => exit.keys.iter().any(|&vk| down(vk)),
+                None => button(source),
+            };
+            if matches!(name, "DpadDown" | "LB" | "Y" | "Menu") && on {
                 out |= bit;
             }
         }
     }
     out
+}
+
+fn exit_hash() -> u32 {
+    static H: OnceLock<u32> = OnceLock::new();
+    *H.get_or_init(|| action_hash("INPUT_VEH_EXIT"))
 }
 
 /// In a shop's camera list: `ShopListUp` / `ShopListDown` as the D-pad's up / down (0x40 / 0x80), the styles' list.
@@ -3197,6 +3239,8 @@ fn feed_wheel() {
     // A shop's camera list (the stick that turns it is on): only there is the mouse its camera's, so the rest of a shop's
     // screens (its tabs, the buy popup) keep the pointer and its left click.
     larp_hle::native::set_shop_camera(mode == Some(PointMode::Turn));
+    // Unless our pointer has it there.
+    let pointer = crate::reborn::shop::step(mode == Some(PointMode::Turn));
     // The phone camera and photo mode have a book's scroll action on, which took the mouse. It turns the camera there.
     let mode = if viewfinder() { None } else { mode };
     // Pool: the mouse is the cue's only while the aim button is held (the rest of the table, the
@@ -3343,7 +3387,7 @@ fn feed_wheel() {
     // Stepped menus (the vehicle settings): the mouse moves the choice.
     let step = !held && mode == Some(PointMode::Step);
     crate::vehicle_menu::set_up(step);
-    let turn = !held && (mode == Some(PointMode::Turn) || larp_hle::native::shop_menu());
+    let turn = !pointer && !held && (mode == Some(PointMode::Turn) || larp_hle::native::shop_menu());
     static TURNING: AtomicBool = AtomicBool::new(false);
     if TURNING.swap(turn, Ordering::Relaxed) != turn {
         tracing::info!(on = turn, captured = larp_hle::mouselook::captured(), orbit = larp_hle::steering::driven().is_some(), "native input: shop camera on the mouse (W / S as the D-pad, the mouse buttons zoom)");
@@ -3369,11 +3413,11 @@ fn feed_wheel() {
     // A lockpick (position mode) or the top-down aim has the mouse as its stick: the camera stands still, as with a
     // controller (the title leaves the look on there, and the mouse nudged the view).
     let still = pointing && !reel && !wheel_key;
-    larp_hle::native::set_pointing(studio || phone || steer || delta_only || step || turn || reel || scroll || pool || putt || gym || rev || meditation || still || DIAL_ACTIVE.load(Ordering::Relaxed));
+    larp_hle::native::set_pointing(pointer || studio || phone || steer || delta_only || step || turn || reel || scroll || pool || putt || gym || rev || meditation || still || DIAL_ACTIVE.load(Ordering::Relaxed));
     let (x, y) = larp_hle::native::wheel(held).unwrap_or((0.0, 0.0));
     // Nothing here has the mouse: its counts turned the camera, and what takes it next must not start with them.
     // (A minigame's turned left stick takes them first.)
-    let free = !(held || delta || camera || studio || step || turn || pool || golf || gym || rev || meditation || steer);
+    let free = !(pointer || held || delta || camera || studio || step || turn || pool || golf || gym || rev || meditation || steer);
     feed_dial(free.then(larp_hle::native::mouse_delta));
     // Delta mode: this frame's mouse counts x the look scale, on the right stick's sources.
     let mut values = if let Some(out) = pool_out {
@@ -3432,7 +3476,7 @@ fn feed_wheel() {
     }
     // The mouse turning the camera is a stick pushed that way to the title.
     let mut pushed = camera && values != [0.0, 0.0];
-    if values == [0.0, 0.0] && !held && !delta && !camera && !step && !turn && !scroll && !fishing && !pool && !putt && !gym && !rev && !meditation && !phone && !steer && larp_hle::native::mouse_captured() && !larp_hle::native::game_menu()
+    if values == [0.0, 0.0] && !pointer && !held && !delta && !camera && !step && !turn && !scroll && !fishing && !pool && !putt && !gym && !rev && !meditation && !phone && !steer && larp_hle::native::mouse_captured() && !larp_hle::native::game_menu()
         && let Some(push) = larp_hle::native::look_push()
     {
         values = push;
@@ -4006,6 +4050,7 @@ pub(crate) fn key_down(vk: u32) -> bool {
     match vk {
         WHEEL_UP_VK => WHEEL_UP_HELD.load(Ordering::Relaxed),
         WHEEL_DOWN_VK => WHEEL_DOWN_HELD.load(Ordering::Relaxed),
+        _ if crate::reborn::shop::presses(vk) => true,
         // The trigger box's keys work its triggers, not the game.
         _ if larp_hle::native::trigger_box_took(vk) => false,
         0x04 if middle_seen().is_some() => middle_seen() == Some(true),
@@ -4029,6 +4074,9 @@ fn feed_menu_scroll() {
             larp_hle::mouselook::phone::wheel(notches);
         }
         notches = larp_hle::mouselook::phone::arrows();
+    }
+    if notches != 0 && crate::reborn::shop::wheel(notches) {
+        notches = 0;
     }
     // Driving, the wheel is the limiter's ([`feed_throttle`]) by its lines, and then works nothing else bound to it.
     let turns = if THROTTLE_TAKES.load(Ordering::Relaxed) {
@@ -4237,7 +4285,7 @@ mod steady_tests {
         assert!(new.starts_with("LS = J\r\n# SteadyAim = K\r\nRS = C\r\n\r\n# Steady") && new.contains("\r\nSteadyAim = Shift\r\n") && new.contains("\r\nPhoneMouse = Mouse3\r\n") && new.contains("\r\nINPUT_PHONE_CAMERA = none, Mouse3\r\n") && new.contains("\r\nWeaponSlot7 = 5\r\n") && new.contains("\r\nMiddleFinger = B\r\n") && new.contains("\r\nINPUT_0xE2B557A3 = B\r\n") && new.contains("\r\nVehicleInteract = Mouse2\r\n") && new.contains("\r\nVehicleCannon = T\r\n") && new.contains("\r\nGymTap = Mouse1\r\n") && new.contains("\r\nShopListUp = W\r\nShopListDown = S\r\n") && new.contains("\r\nTriggerBoxBigStep = Shift\r\n"), "{new}");
         assert!(!new.replace("\r\n", "").contains('\n'));
         assert_eq!(with_later_lines(&new, &us), None);
-        assert_eq!(with_later_lines("LS = Shift\nsteadyaim =\nPhoneMouse =\nVehicleMenuUp =\nWeaponSlot1 =\nItemSmoke =\nItemPills =\nWeaponSidearms =\nItemHeadphones =\nWeaponFlashlight =\nPhotoZoomIn =\nMouseSteer =\nMiddleFinger =\nINPUT_0xE2B557A3 =\nVehicleInteract =\nVehicleCannon =\nNitrous =\nBlinkerLeft =\nLimiterUp =\nGymTap =\nShopListUp =\nINPUT_PHONE_CAMERA =\nINPUT_NEXT_CAMERA =\nTriggerBoxPinUp =\n", &us), None, "taken off by the player");
+        assert_eq!(with_later_lines("LS = Shift\nsteadyaim =\nPhoneMouse =\nVehicleMenuUp =\nWeaponSlot1 =\nItemSmoke =\nItemPills =\nWeaponSidearms =\nItemHeadphones =\nWeaponFlashlight =\nPhotoZoomIn =\nMouseSteer =\nMiddleFinger =\nINPUT_0xE2B557A3 =\nVehicleInteract =\nVehicleCannon =\nNitrous =\nBlinkerLeft =\nLimiterUp =\nGymTap =\nShopListUp =\nINPUT_PHONE_CAMERA =\nINPUT_NEXT_CAMERA =\nTriggerBoxPinUp =\nINPUT_DYNAMIC_SCENARIO =\nINPUT_SCRIPT_RUP =\nINPUT_ENTER =\n", &us), None, "taken off by the player");
         assert_eq!(with_later_lines("", &us), None);
     }
 

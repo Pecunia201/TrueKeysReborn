@@ -1674,14 +1674,14 @@ unsafe extern "C" fn map_center_cursor_before(regs: *mut Regs) {
         let middle = (regs.rdx as *const [f32; 2]).read_unaligned();
         MAP_MIDDLE.store(u64::from(middle[0].to_bits()) | u64::from(middle[1].to_bits()) << 32, Ordering::Relaxed);
         // On the lists: the title's own place, where the location picked there is.
-        if over_map_list(mm::cursor_norm()) {
+        if over_map_list(mm::map_cursor_norm()) {
             return;
         }
-        if on_tab_bar(mm::cursor_norm()[1]) {
+        if on_tab_bar(mm::map_cursor_norm()[1]) {
             (regs.rdx as *mut [f32; 2]).write_unaligned(OFF_SCREEN);
             return;
         }
-        (regs.rdx as *mut [f32; 2]).write_unaligned(mm::cursor_norm());
+        (regs.rdx as *mut [f32; 2]).write_unaligned(mm::map_cursor_norm());
         if MAP_HELPERS_OK.load(Ordering::Relaxed) && ((regs.rcx + 0x159) as *const u8).read() == 0 {
             let set_active: unsafe extern "C" fn(u64, u8) = std::mem::transmute(base + MAP_SET_CURSOR_ACTIVE);
             set_active(regs.rcx, 1);
@@ -1813,7 +1813,7 @@ unsafe extern "C" fn map_cam_returned(rax: u64, slot: *mut u64) {
     }
     let drag = mm::take_drag();
     let wheel = mm::take_zoom_wheel();
-    let on_list = over_map_list(mm::cursor_norm());
+    let on_list = over_map_list(mm::map_cursor_norm());
     // On the lists at the left the click is theirs: the map's own cursor does not come along under them, it
     // goes back to the middle, where the title brings the location picked there. A click pins what is under it.
     static WAS_ON_LIST: AtomicBool = AtomicBool::new(false);
@@ -1827,7 +1827,7 @@ unsafe extern "C" fn map_cam_returned(rax: u64, slot: *mut u64) {
             set_norm(handler, &middle);
         }
     }
-    let on_bar = on_tab_bar(mm::cursor_norm()[1]);
+    let on_bar = on_tab_bar(mm::map_cursor_norm()[1]);
     if on_bar && mm::map_cursor_active() && MAP_HELPERS_OK.load(Ordering::Relaxed) {
         // SAFETY: a live handler on the map's thread; the prologue checked at install. The place the map
         // reads (+0xa8) stays the last one on it.
@@ -1851,7 +1851,7 @@ unsafe extern "C" fn map_cam_returned(rax: u64, slot: *mut u64) {
                 ensure_map_cursor(base, handler);
                 // Not locked onto a blip or pulled toward one while the mouse points.
                 ((cam + 0x48b) as *mut u8).write(2);
-                let norm = mm::cursor_norm();
+                let norm = mm::map_cursor_norm();
                 let set_norm: unsafe extern "C" fn(u64, *const [f32; 2]) =
                     std::mem::transmute(base + MAP_SET_CURSOR_NORM);
                 let set_active: unsafe extern "C" fn(u64, u8) = std::mem::transmute(base + MAP_SET_CURSOR_ACTIVE);
@@ -1893,7 +1893,7 @@ unsafe extern "C" fn map_cam_returned(rax: u64, slot: *mut u64) {
                 } else {
                     let factor = 1.24_f32.powf((wheel as f32 / 120.0).clamp(-12.0, 12.0));
                     if factor.is_finite() && factor > 0.0 {
-                        let [x, y] = mm::cursor_norm();
+                        let [x, y] = mm::map_cursor_norm();
                         let pivot = Vec4([x, y, 0.0, 0.0]);
                         let zoom: unsafe extern "C" fn(u64, f32, *const [f32; 4]) -> u8 =
                             std::mem::transmute(base + MAP_ZOOM_STEP_PIVOT);
@@ -2508,7 +2508,28 @@ pub fn before_menus(call: fn()) {
     let _ = BEFORE_MENUS.set(call);
 }
 
-unsafe extern "C" fn ui_frame_job(_regs: *mut Regs) {
+/// Called on the menus' thread after their input job, while the first says so.
+static AFTER_MENUS: std::sync::OnceLock<(fn() -> bool, fn())> = std::sync::OnceLock::new();
+thread_local! {
+    static FRAME_RETURNS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+}
+
+pub fn after_menus(wanted: fn() -> bool, call: fn()) {
+    let _ = AFTER_MENUS.set((wanted, call));
+}
+
+unsafe extern "C" fn ui_frame_returned(_rax: u64, slot: *mut u64) {
+    let Some(ret) = FRAME_RETURNS.with(|c| c.borrow_mut().pop()) else {
+        std::process::abort();
+    };
+    // SAFETY: the stub's return-address slot.
+    unsafe { *slot = ret };
+    if let Some((_, call)) = AFTER_MENUS.get() {
+        let _ = std::panic::catch_unwind(call);
+    }
+}
+
+unsafe extern "C" fn ui_frame_job(regs: *mut Regs) {
     if FRAME_BUSY.swap(true, Ordering::Acquire) {
         return;
     }
@@ -2529,6 +2550,14 @@ unsafe extern "C" fn ui_frame_job(_regs: *mut Regs) {
         hover_now();
         look();
     });
+    if AFTER_MENUS.get().is_some_and(|(wanted, _)| wanted())
+        && let Ok(stub) = callhook::after_stub(ui_frame_returned)
+    {
+        // SAFETY: `callhook`'s saved registers and return slot, at the job's entry.
+        let regs = unsafe { &mut *regs };
+        FRAME_RETURNS.with(|c| c.borrow_mut().push(regs.ret));
+        regs.ret = stub as u64;
+    }
     FRAME_THREAD.store(0, Ordering::Release);
     FRAME_BUSY.store(false, Ordering::Release);
 }

@@ -3,7 +3,8 @@
 //!   there is a radio to open (headphones on), not while aiming; else the key is the cover's as ever.
 //! - The radio's menu, on foot and in a vehicle: the mouse sideways goes through the stations, up / down through the
 //!   menu's rows.
-//! - The character picker: a flick of the mouse to a side is the next character. The camera stays.
+//! - The character picker: a flick of the mouse to a side is the next character. The camera stays. A tap of its key is
+//!   the minimap instead (a tap of the controller's D-pad down), and opens no picker.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
@@ -21,6 +22,8 @@ const PRESS_MS: u64 = 90;
 const PUSH_MS: u64 = 60;
 /// The controller's RB.
 const COVER: u32 = 0x300b;
+/// The controller's D-pad down: a tap shows the minimap.
+const MINIMAP: u32 = 0x3002;
 const NAMES: [&str; 6] = [
     "INPUT_PLAYER_MENU",
     "INPUT_SHOW_SWITCH_CHARACTER",
@@ -51,6 +54,13 @@ impl Shared {
         Self { down: false, since: 0, ours: false, tap: 0 }
     }
 
+    /// The game no longer has the keys (another window, a menu, the phone): that is no tap.
+    fn away(&mut self, play: bool) {
+        if !play {
+            *self = Self::new();
+        }
+    }
+
     /// `may`: there is something to open. What a press is, it stays until it is let go.
     fn step(&mut self, down: bool, may: bool, now: u64) {
         let was = std::mem::replace(&mut self.down, down);
@@ -72,6 +82,8 @@ impl Shared {
 }
 
 static KEY: Mutex<Shared> = Mutex::new(Shared::new());
+/// The character picker's key.
+static PICKER_KEY: Mutex<Shared> = Mutex::new(Shared::new());
 /// The radio can be opened on foot; the radio's menu has stations to go through. From the title's active actions.
 static MAY_OPEN: AtomicBool = AtomicBool::new(false);
 static STATIONS: AtomicBool = AtomicBool::new(false);
@@ -96,18 +108,20 @@ fn shared_key(live: &Live) -> Option<u32> {
 pub fn step(live: &Live, foot: bool, play: bool) {
     let now = now_ms();
     let down = play && shared_key(live).is_some_and(key_state);
-    lock(&KEY).step(down, foot && MAY_OPEN.load(Relaxed), now);
+    {
+        let mut key = lock(&KEY);
+        key.away(play);
+        key.step(down, foot && MAY_OPEN.load(Relaxed), now);
+    }
 
-    static SINCE: AtomicU64 = AtomicU64::new(0);
     static PICKER: Mutex<Steps> = Mutex::new(Steps::new());
     let held = play && live.actions.get(&hashes()[1]).is_some_and(|a| a.keys.iter().any(|&vk| key_state(vk)));
-    let since = match (held, SINCE.load(Relaxed)) {
-        (false, _) => 0,
-        (true, 0) => now,
-        (true, since) => since,
+    let switching = {
+        let mut key = lock(&PICKER_KEY);
+        key.away(play);
+        key.step(held, true, now);
+        key.held(now)
     };
-    SINCE.store(since, Relaxed);
-    let switching = held && now.saturating_sub(since) >= HOLD_MS;
     if SWITCHING.swap(switching, Relaxed) != switching {
         *lock(&PICKER) = Steps::new();
     }
@@ -126,12 +140,24 @@ pub fn switching() -> bool {
 
 /// Whether `standin` hears the shared key `vk` now; `None`: as ever.
 pub fn key(live: &Live, standin: Standin, vk: u32) -> Option<bool> {
+    if let Some(on) = picker_key(live, standin, vk, *lock(&PICKER_KEY), now_ms()) {
+        return Some(on);
+    }
     let radio = standin.own && standin.action == hashes()[0];
     if (!radio && standin.button != COVER) || shared_key(live) != Some(vk) {
         return None;
     }
     let key = *lock(&KEY);
     if radio { Some(key.held(now_ms())) } else { key.tapped(now_ms()) }
+}
+
+/// The picker's key held is the picker; tapped it is one of the minimap's.
+fn picker_key(live: &Live, standin: Standin, vk: u32, key: Shared, now: u64) -> Option<bool> {
+    let picker = standin.own && standin.action == hashes()[1] && live.actions.get(&standin.action).is_some_and(|a| a.keys.contains(&vk));
+    if picker {
+        return key.ours.then(|| key.held(now));
+    }
+    (standin.button == MINIMAP && now < key.tap && live.buttons.get(&MINIMAP).is_some_and(|keys| keys.contains(&vk))).then_some(true)
 }
 
 /// Whether the mouse presses `standin` now.
@@ -178,9 +204,9 @@ pub fn radio(motion: Option<(i32, i32)>) -> [f32; 2] {
 
 #[cfg(test)]
 mod tests {
-    use super::{COVER, HOLD_MS, NAMES, PRESS_MS, Shared, shared_key};
+    use super::{COVER, HOLD_MS, MINIMAP, NAMES, PRESS_MS, Shared, picker_key, shared_key};
     use crate::native_input::{DEFAULT_BINDINGS, action_hash, pad_source};
-    use crate::native_live::parse;
+    use crate::native_live::{Standin, parse};
 
     #[test]
     fn a_tap_is_cover_and_a_hold_the_radio() {
@@ -198,6 +224,31 @@ mod tests {
         assert!(key.held(3000));
         key.step(false, false, 3100);
         assert_eq!((key.held(3100), key.tapped(3100)), (false, None), "no cover after the radio");
+    }
+
+    #[test]
+    fn a_tap_of_the_pickers_key_is_the_minimap() {
+        let live = parse(DEFAULT_BINDINGS, pad_source);
+        let (alt, z) = (live.actions[&action_hash(NAMES[1])].keys[0], live.buttons[&MINIMAP][0]);
+        let picker = Standin { button: 0, action: action_hash(NAMES[1]), own: true };
+        let minimap = Standin { button: MINIMAP, action: 0, own: false };
+        let mut key = Shared::new();
+        let hears = |key: Shared, standin: Standin, now: u64| standin.held(&live, true, false, |vk| picker_key(&live, standin, vk, key, now).unwrap_or(vk == alt && key.down));
+        key.step(true, true, 1000);
+        assert!(!hears(key, picker, 1100) && !hears(key, minimap, 1100), "not known yet");
+        key.step(false, true, 1120);
+        assert!(hears(key, minimap, 1130) && !hears(key, picker, 1130), "a tap");
+        assert!(!hears(key, minimap, 1120 + PRESS_MS));
+        key.step(true, true, 2000);
+        assert!(hears(key, picker, 2000 + HOLD_MS) && !hears(key, minimap, 2000 + HOLD_MS), "held");
+        key.step(false, true, 2500);
+        assert!(!hears(key, minimap, 2510), "no minimap after it");
+        // Alt+Tab: away before it is let go.
+        key.step(true, true, 3000);
+        key.away(false);
+        key.step(false, true, 3050);
+        assert!(!hears(key, minimap, 3060));
+        assert_eq!(picker_key(&live, minimap, z, key, 3060), None, "Z is as ever");
     }
 
     #[test]

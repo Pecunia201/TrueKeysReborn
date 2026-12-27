@@ -2,6 +2,21 @@
 
 Each version's section is the text of its release page.
 
+## 2.0.1
+
+- **A tap of left `Alt` shows the minimap again**, as in 1.0.5. Holding it is still the character switch, which now opens a
+  moment later, so that a tap doesn't flash it.
+- **`E` is interact again**, as in 1.0.5: wardrobes, doors, dropped weapons, talking to people and other prompts. `F` is for
+  getting in and out of vehicles. A yes in a scene is `Space`.
+- **The mouse pointer in shops and the wardrobe is back**: click an item, scroll with the wheel, right click to go back. Hold
+  the middle button to turn the camera.
+- **The Up arrow opens the phone again**, beside the middle mouse button.
+- **Markers on the map land where you click**, also when the mouse is already moving on.
+
+To update from 2.0.0, close the game, replace `native_input.dll` and delete `mods\native-input\native-bindings.ini`, which
+brings the new keys (any you changed there are then the default ones again). Coming from 1.0.5 or older? See the
+[notes of 2.0.0](https://github.com/Pecunia201/TrueKeysReborn/releases/tag/v2.0.0).
+
 ## 2.0.0
 
 **A new base.** TrueKeysReborn is now built on [JF PC Native Controls](https://git.gtahub.st/jfmmm/jf-pc-native-controls) 1.5.2

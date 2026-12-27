@@ -57,6 +57,9 @@ const MK_MBUTTON: usize = 0x0010;
 const MAP_CURSOR_ACTIVATE_SQ: i32 = 4;
 /// How long a click's button is pressed.
 const PULSE: Duration = Duration::from_millis(80);
+/// How long the map's cursor stays where a click was, from when its button goes out: until the title has seen the
+/// button go down and up. Else a marker lands where the mouse has got to by then.
+const PIN: Duration = Duration::from_millis(140);
 /// Between the bumper presses of a click on a tab: each switches the page.
 const TAB_GAP: Duration = Duration::from_millis(250);
 /// After this long without a press the stand-in pad is woken before a click.
@@ -86,6 +89,8 @@ static HOVER_TAKEN: AtomicU64 = AtomicU64::new(0);
 static MAP_CURSOR_ACTIVE: AtomicBool = AtomicBool::new(false);
 static ZOOM_WHEEL: AtomicI32 = AtomicI32::new(0);
 static DRAG: Mutex<Option<DragStep>> = Mutex::new(None);
+/// A click on the map: its place, and until when the map's cursor stays there.
+static MAP_PIN: Mutex<Option<([f32; 2], Instant)>> = Mutex::new(None);
 
 fn lock<T>(m: &'static Mutex<T>) -> MutexGuard<'static, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -94,6 +99,15 @@ fn lock<T>(m: &'static Mutex<T>) -> MutexGuard<'static, T> {
 /// The cursor, as a part of the title's picture in the window (0..1 each way).
 pub fn cursor_norm() -> [f32; 2] {
     [f32::from_bits(CURSOR_X.load(Ordering::Relaxed)), f32::from_bits(CURSOR_Y.load(Ordering::Relaxed))]
+}
+
+/// The map's cursor: the mouse's, or where a click was while the title takes it.
+pub fn map_cursor_norm() -> [f32; 2] {
+    map_cursor_at(Instant::now())
+}
+
+fn map_cursor_at(now: Instant) -> [f32; 2] {
+    lock(&MAP_PIN).filter(|&(_, until)| now < until).map_or_else(cursor_norm, |(at, _)| at)
 }
 
 /// The cursor, if it moved since a menu last took it.
@@ -129,6 +143,7 @@ pub fn take_drag() -> Option<DragStep> {
 fn clear_map_inputs() {
     ZOOM_WHEEL.store(0, Ordering::Relaxed);
     *lock(&DRAG) = None;
+    *lock(&MAP_PIN) = None;
 }
 
 /// Discard any gesture interrupted by focus loss or the F10 overlay.
@@ -148,6 +163,7 @@ pub(crate) fn on_pad_activity() {
     let mode = ui.mode;
     *ui = Ui { mode, ..Default::default() };
     *lock(&DRAG) = None;
+    *lock(&MAP_PIN) = None;
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -645,10 +661,14 @@ pub(super) fn window_message(mode: UiMode, hwnd: *mut std::ffi::c_void, message:
             }
         }
         wm::WM_LBUTTONUP => {
+            let at = ui.lmb.origin_norm;
             if ui.lmb.release() && map {
+                let now = Instant::now();
                 if ui.map_press_check.is_some() {
                     ui.map_release_waits = true;
+                    *lock(&MAP_PIN) = Some((at, now + PRESS_WAIT + PIN));
                 } else {
+                    *lock(&MAP_PIN) = Some((at, now + PIN));
                     ui.pulse(A);
                 }
             }
@@ -660,7 +680,9 @@ pub(super) fn window_message(mode: UiMode, hwnd: *mut std::ffi::c_void, message:
             ui.mmb.press(at, norm);
         }
         wm::WM_MBUTTONUP if map => {
+            let at = ui.mmb.origin_norm;
             if ui.mmb.release() {
+                *lock(&MAP_PIN) = Some((at, Instant::now() + PIN));
                 ui.pulse(X);
             }
         }
@@ -882,7 +904,14 @@ pub(super) fn pad(mode: UiMode, buttons_held: u32) -> PadState {
             ui.map_backs = None;
             HOVER_SEQ.fetch_add(1, Ordering::AcqRel);
         } else if released {
+            if let Some((_, until)) = lock(&MAP_PIN).as_mut() {
+                *until = now + PIN;
+            }
             ui.pulse(A);
+        }
+        if ui.map_row_click || ui.tab_steps != 0 || ui.page.is_some() {
+            // Not on the map itself: nothing to stay at.
+            *lock(&MAP_PIN) = None;
         }
     } else if ui.map_row_click && ui.map_backs.is_some_and(|(_, t, shown)| closing(now.duration_since(t), shown, crate::mouselook::lists_shown())) {
         // The list just closed is still leaving.
@@ -1103,6 +1132,16 @@ mod tests {
         for (size, shape) in [((3840, 2160), 16.0 / 9.0), ((7680, 2160), 32.0 / 9.0), ((1366, 768), 16.0 / 9.0), ((7680, 2160), 0.0)] {
             assert_eq!(picture_in(size, shape), [0.0, 0.0, size.0 as f32, size.1 as f32]);
         }
+    }
+
+    #[test]
+    fn a_click_on_the_map_keeps_its_place_until_the_title_has_it() {
+        let now = Instant::now();
+        *lock(&MAP_PIN) = Some(([0.25, 0.75], now + PIN));
+        assert!(PIN > PULSE);
+        assert_eq!(map_cursor_at(now + PULSE), [0.25, 0.75]);
+        assert_eq!(map_cursor_at(now + PIN), cursor_norm(), "the mouse's again");
+        *lock(&MAP_PIN) = None;
     }
 
     #[test]

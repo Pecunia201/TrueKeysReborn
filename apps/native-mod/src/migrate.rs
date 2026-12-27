@@ -27,8 +27,9 @@ pub(crate) struct Migration {
 }
 
 /// Changed defaults that are not asked about: the keys the player sees stay the same.
-/// `INPUT_PHONE`: `Mouse3` to `none, Mouse3`, the controller's D-pad Up (the Up arrow) no longer opens the phone.
-const NOT_ASKED: &[&str] = &["INPUT_PHONE"];
+/// `INPUT_PHONE`: `Mouse3` to `none, Mouse3`, then the Up arrow with it.
+/// `Y` and the scripts' prompts: as in this project's versions before 2, which most of its players come from.
+const NOT_ASKED: &[&str] = &["INPUT_PHONE", "Y", "INPUT_SCRIPT_RDOWN"];
 
 /// Every change of a default on a line that a file of an earlier release has, oldest first.
 pub(crate) const MIGRATIONS: &[Migration] = &[

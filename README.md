@@ -110,17 +110,27 @@ These are a US keyboard's. On other layouts you start with the keys in the same 
 | `Shift` / `Space` / `Ctrl` | Sprint / jump / crouch (dive while swimming) |
 | `E` / `F` | Interact / enter or leave a vehicle |
 | `Q` | Tap: cover. Hold with headphones on: [radio](#radio). Hold without: eat or drink to the end |
-| Left `Alt` (hold) | Character switch: flick the mouse to a side, or click the middle button, for the next one |
+| Left `Alt` | Tap: minimap. Hold: character switch, flick the mouse to a side, or click the middle button, for the next one |
 | `C` / `V` | Look behind / first or third person |
 | `Z` | Tap: minimap. Hold: camera menu |
 | `M` / `Esc` | Map / pause |
-| Middle mouse | [Phone](#phone) |
+| Middle mouse / Up arrow | [Phone](#phone) |
 | `Tab` (hold) | Weapon wheel |
 | `1` / `2` / `3` / `4` | Sidearms / long guns / melee / explosives |
 | `5` / `H` | Binoculars, flashlight, fishing rod / flashlight in the hand |
 | Key left of `1` | Healing pills; with `Shift`, an adrenaline shot |
 | `Shift`+`1` to `8` | Smoke / mask / body armor / glasses / hat / drop the bag / bike helmet / headphones |
 | `Caps Lock` | Special ability |
+
+### Shops and the wardrobe
+
+| | |
+|---|---|
+| Mouse / left click | Point at an item / take it |
+| Wheel | Scroll the list |
+| Right click | Back; hold it to leave the wardrobe |
+| `Q` / `E` | Tabs |
+| Middle mouse (hold) | Turn the camera with the mouse, zoom with its buttons |
 
 ### Radio
 

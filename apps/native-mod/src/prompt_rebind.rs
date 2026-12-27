@@ -219,6 +219,19 @@ fn zooms_on_its_own_key(set: usize) -> bool {
             .is_some_and(|key| larp_game::prompts::icon_for_key(key).is_some())
 }
 
+/// The log names each prompt's action the first time it is drawn: which line a key is missing from.
+fn log_once(set: usize, rebound: Option<&Rebound>) {
+    static SEEN: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
+    let of = match rebound {
+        Some(rebound) => rebound.action.clone(),
+        None => format!("{:x?}", set_sources(set)),
+    };
+    let mut seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
+    if seen.len() < 400 && seen.insert(of.clone()) {
+        tracing::info!(menu = larp_hle::native::game_menu(), "prompt drawn: {of}");
+    }
+}
+
 unsafe extern "win64" fn walk(sources: usize, list: usize, flag: usize) -> usize {
     // SAFETY: the detour stored the original before it could be reached.
     let original: Walk = unsafe { std::mem::transmute(ORIGINAL.load(Ordering::Acquire)) };
@@ -232,6 +245,7 @@ unsafe extern "win64" fn walk(sources: usize, list: usize, flag: usize) -> usize
         .unwrap_or_else(PoisonError::into_inner)
         .get(&(sources as u64))
         .cloned();
+    log_once(sources, rebound.as_ref());
     // SAFETY: the list the original has just filled; 6 numbers precede the count.
     let icons = unsafe { &mut *(list as *mut [i32; LIST_ROOM as usize]) };
     let after = count();
