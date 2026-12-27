@@ -46,6 +46,9 @@ const SCROLLED_TO: usize = 0x02A2_A680;
 /// A frame's content, and the widget in it at a path of ids (content, ids, how many).
 const CONTENT: usize = 0x058C_8980;
 const AT_PATH: usize = 0x011C_F2C0;
+/// The slot by which a list's content is told which way it scrolls (content, x and y): a long list has
+/// fewer rows made than it is long, and moves those now out of sight to the other end.
+const REFILL_SLOT: usize = 0x288;
 const SCROLL_SLOT: usize = 0x2B8;
 const SCROLL_ENTRY: usize = 0x02A3_E8F0;
 const PROCESS_FOCUS: [usize; 2] = [0x0232_E580, 0x02A2_8670];
@@ -1090,6 +1093,8 @@ struct PanelHover {
     bar: (usize, u64),
     vain: u32,
     flags: Vec<u32>,
+    /// The list and how long it is.
+    list: (usize, u32),
     told: u32,
 }
 static PANEL: Mutex<Option<PanelHover>> = Mutex::new(None);
@@ -1126,12 +1131,36 @@ struct Kept {
     at: f32,
     to: f32,
     when: u64,
+    /// The way it last moved (less than 0 = up), since when it rests, and when its rows were last seen to.
+    way: f32,
+    rests: u64,
+    filled: u64,
+}
+
+/// The rows are seen to this often, as the game does that a picture later, and this long after the end.
+const REFILL_MS: u64 = 30;
+const REFILL_FOR_MS: u64 = 400;
+
+/// Has the game bring the rows of a long list to where it is now scrolled to, as its own scrolling does.
+fn refill(base: usize, frame: usize, way: f32) {
+    // SAFETY: the game's function (its start checked) on a frame known by its vtable; then what the game
+    // calls on the content it gives, by that one's own vtable, if that leads into the image.
+    unsafe {
+        let content = std::mem::transmute::<usize, unsafe extern "system" fn(usize) -> usize>(base + CONTENT)(frame);
+        if !obj(base, content) {
+            return;
+        }
+        let f = r64(r64(content) + REFILL_SLOT);
+        if (base..base + 0x0C00_0000).contains(&f) {
+            std::mem::transmute::<usize, unsafe extern "system" fn(usize, *const [f32; 2])>(f)(content, &[0.0, way]);
+        }
+    }
 }
 
 impl Kept {
     fn new(base: usize, frame: usize, now: u64) -> Option<Self> {
         let at = offset(base, frame)?.1;
-        Some(Self { frame, at, to: at, when: now })
+        Some(Self { frame, at, to: at, when: now, way: 0.0, rests: now, filled: 0 })
     }
     /// One picture further. False: the list is gone.
     fn step(&mut self, base: usize, now: u64) -> bool {
@@ -1139,6 +1168,16 @@ impl Kept {
             return false;
         }
         let dt = now.saturating_sub(std::mem::replace(&mut self.when, now)).min(100) as f32;
+        if self.at != self.to {
+            (self.way, self.rests) = (self.to - self.at, now);
+        }
+        if self.way != 0.0 && now.saturating_sub(self.filled) >= REFILL_MS {
+            self.filled = now;
+            refill(base, self.frame, self.way);
+            if now.saturating_sub(self.rests) > REFILL_FOR_MS {
+                self.way = 0.0;
+            }
+        }
         self.at = if (self.to - self.at).abs() < 1.0 { self.to } else { self.at + (self.to - self.at) * (1.0 - (-dt / 65.0).exp()) };
         let Some((part, is)) = offset(base, self.frame) else { return false };
         if (is - self.at).abs() < 0.05 && r32(self.frame + GLIDE_SINCE) == 0 {
@@ -1261,6 +1300,7 @@ fn panel_in(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String))
             }
             if let Some(k) = &mut h.kept {
                 k.to = (k.to + by).max(0.0);
+                (k.way, k.rests) = (by, now); // also at the very end already
             }
             (h.last, h.after, h.rest) = (None, true, now + PANEL_REST_MS);
         } else if !all.is_empty() {
@@ -1268,7 +1308,13 @@ fn panel_in(base: usize, at: (f32, f32), now: u64, note: &mut dyn FnMut(String))
         }
     }
     let count = all.len() + tabs.len();
-    if PANEL_ITEMS.load(Ordering::Relaxed) != count {
+    // How many rows are made may change as a long list scrolls: its length tells whether it is another.
+    let list = all.iter().find_map(|(f, _)| match f.act {
+        Act::Row { list, mgr, .. } => Some((list, r32(list + layout(mgr).2))),
+        Act::Widget { .. } => None,
+    });
+    let list = list.unwrap_or((0, count as u32));
+    if std::mem::replace(&mut h.list, list) != list {
         h.kept = None;
     }
     if PANEL_ITEMS.swap(count, Ordering::Relaxed) != count && h.told < 40 {
@@ -1485,6 +1531,14 @@ mod tests {
     unsafe extern "system" fn t_applied(frame: usize, _: u8) {
         APPLIED.store(frame, Ordering::Relaxed);
     }
+    /// The game's own answer for a long list.
+    const REFILL: usize = 0x02A3_AC90;
+    static FILLS: AtomicUsize = AtomicUsize::new(0);
+    static FILL_WAY: AtomicI32 = AtomicI32::new(0);
+    unsafe extern "system" fn t_refill(_: usize, way: *const [f32; 2]) {
+        FILLS.fetch_add(1, Ordering::Relaxed);
+        FILL_WAY.store((*way)[1] as i32, Ordering::Relaxed);
+    }
     unsafe extern "system" fn t_message(_: usize, a: usize, _: usize, _: usize) -> usize {
         a
     }
@@ -1598,11 +1652,13 @@ mod tests {
                 (AT_PATH, t_at_path as *const () as usize),
                 (SET_OFFSET, t_offset as *const () as usize),
                 (SCROLLED_TO, t_applied as *const () as usize),
+                (REFILL, t_refill as *const () as usize),
             ] {
                 f.jump(at, to);
             }
             f.page(VT);
             p(base + VT + ITEM_OF_ID_SLOT, base + ITEM_OF_ID); // the phone's own kind of list
+            p(base + VT + REFILL_SLOT, base + REFILL);
             f.page(UI_VTABLE);
             p(base + UI_VTABLE_SLOT, t_message as *const () as usize);
             BASE.store(base, Ordering::Release);
@@ -1675,12 +1731,18 @@ mod tests {
                 PANEL_TURN.store(-120, Ordering::Relaxed);
                 point(0.72, 0.1, 900);
             }
+            assert_eq!(FILLS.load(Ordering::Relaxed), 0, "a list at rest needs no other rows");
             keep_in(base, 930);
+            keep_in(base, 930);
+            assert_eq!((FILLS.load(Ordering::Relaxed), FILL_WAY.load(Ordering::Relaxed)), (1, 180), "once a picture, down");
             assert!(of() > 220.0 && of() < 380.0, "on its way: {}", of());
             point(0.72, 0.1, 1100);
             assert_eq!(ASKED.load(Ordering::Relaxed), -9, "not while it moves");
             (0..12).for_each(|i| keep_in(base, 1130 + 60 * i));
             assert_eq!(of(), 380.0);
+            let fills = FILLS.load(Ordering::Relaxed);
+            (0..12).for_each(|i| keep_in(base, 2400 + 60 * i));
+            assert!(fills > 3 && FILLS.load(Ordering::Relaxed) <= fills + 1, "and then no more");
             d(node + 0x19C, 0);
             point(0.72, 0.1, 1900);
             assert_eq!((ASKED.load(Ordering::Relaxed), PANEL_STEP.load(Ordering::Relaxed)), (2, 0));

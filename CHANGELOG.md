@@ -2,6 +2,13 @@
 
 Each version's section is the text of its release page.
 
+## 2.0.3
+
+- **The top of a long list in the wardrobe no longer goes missing.** When it opened further down, scrolling up with the wheel
+  left a gap where the first row (saved outfits) belongs, until you changed the category. The same at the end of a list.
+
+To update, close the game and replace `native_input.dll`; your keys stay.
+
 ## 2.0.2
 
 - **Works in Tequila's native version.** In 2.0.1 the mouse pointer and the menu had no way into the game there. Put
