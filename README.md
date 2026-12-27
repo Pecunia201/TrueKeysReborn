@@ -97,7 +97,7 @@ host has no such folder, or you are on Linux, use
 | Host | |
 |---|---|
 | Darner v2026.12.26.01 | Played with 2.0.1 |
-| Tequila v0.7.1, native version (a fork of it) | Played with this version |
+| Tequila v0.7.1, native version | Played with this version |
 | VODKA, LMB 0.5.1 and 0.8.0, VIctory Bogdy V2.5, LARP | Tested by the makers of JF PC Native Controls with theirs, not with this version |
 | Other hosts | Not tried |
 
