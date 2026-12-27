@@ -20,7 +20,7 @@ pub fn start(module: usize) -> Option<()> {
     let dir = dll.parent()?.join("native-input");
     std::fs::create_dir_all(&dir).ok()?;
     let options = dir.join(OPTIONS);
-    let written = if options.exists() { Ok(()) } else { std::fs::write(&options, default_options(in_darner())) };
+    let written = if options.exists() { Ok(()) } else { std::fs::write(&options, default_options(f2_is_taken())) };
     let text = std::fs::read_to_string(&options).unwrap_or_default();
     let log = dir.join("native-input.log");
     if logging(&text) {
@@ -47,16 +47,21 @@ pub fn start(module: usize) -> Option<()> {
     Some(())
 }
 
-/// Darner has something of its own on F2, so the menu starts on F5 there.
-fn default_options(darner: bool) -> String {
-    if darner { DEFAULT_OPTIONS.replacen("\nMenuKey = F2", "\nMenuKey = F5", 1) } else { DEFAULT_OPTIONS.to_owned() }
+/// Darner and Tequila have something of their own on F2, so the menu starts on F5 there.
+fn default_options(f2_is_taken: bool) -> String {
+    if f2_is_taken { DEFAULT_OPTIONS.replacen("\nMenuKey = F2", "\nMenuKey = F5", 1) } else { DEFAULT_OPTIONS.to_owned() }
 }
 
-fn in_darner() -> bool {
-    let name: Vec<u16> = "darner_native.dll\0".encode_utf16().collect();
-    // SAFETY: a zero-terminated name; no module is held.
-    let native = unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(name.as_ptr()) };
-    !native.is_null() || std::env::current_exe().is_ok_and(|exe| exe.file_name().is_some_and(|n| n.to_string_lossy().to_ascii_lowercase().starts_with("darner")))
+fn f2_is_taken() -> bool {
+    let native = ["darner_native.dll\0", "tequila_native.dll\0"].iter().any(|name| {
+        let name: Vec<u16> = name.encode_utf16().collect();
+        // SAFETY: a zero-terminated name; no module is held.
+        !unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(name.as_ptr()) }.is_null()
+    });
+    native
+        || std::env::current_exe().is_ok_and(|exe| {
+            exe.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).is_some_and(|n| n.starts_with("darner") || n.starts_with("tequila"))
+        })
 }
 
 fn module_path(module: usize) -> Option<PathBuf> {
@@ -159,7 +164,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_menu_key_is_another_one_in_darner() {
+    fn the_menu_key_is_another_one_where_f2_is_taken() {
         assert_eq!(super::menu_key(&super::default_options(false)), Some(0x71));
         assert_eq!(super::menu_key(&super::default_options(true)), Some(0x74));
     }

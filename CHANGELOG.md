@@ -2,6 +2,17 @@
 
 Each version's section is the text of its release page.
 
+## 2.0.2
+
+- **Works in Tequila's native version.** In 2.0.1 the mouse pointer and the menu had no way into the game there. Put
+  `native_input.dll` in a `mods` folder beside `tequila.exe`. The menu is on `F5` there, as Tequila uses `F2`.
+
+Nothing else changed: with another host you can stay on 2.0.1.
+
+To update, close the game and replace `native_input.dll`; your keys stay. From 2.0.0, see the
+[notes of 2.0.1](https://github.com/Pecunia201/TrueKeysReborn/releases/tag/v2.0.1). Coming
+from 1.0.5 or older? See the [notes of 2.0.0](https://github.com/Pecunia201/TrueKeysReborn/releases/tag/v2.0.0).
+
 ## 2.0.1
 
 - **A tap of left `Alt` shows the minimap again**, as in 1.0.5. Holding it is still the character switch, which now opens a

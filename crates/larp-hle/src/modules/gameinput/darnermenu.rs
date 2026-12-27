@@ -12,7 +12,6 @@ use std::ffi::c_void;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 
-use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Memory::{PAGE_READWRITE, VirtualProtect};
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_CHAR};
 
@@ -53,12 +52,11 @@ fn darners(base: usize) -> Option<Procedure> {
         return None;
     }
     let found = *DARNERS.get_or_init(|| {
-        let name: Vec<u16> = "darner_native.dll\0".encode_utf16().collect();
+        let (_, library) = super::enginepad::library()?;
         // SAFETY: Darner's library stays loaded; its import is a word nobody writes any more.
         let found = unsafe {
-            let library = GetModuleHandleW(name.as_ptr());
-            import_slot(library, "user32.dll", "DefWindowProcA")
-                .filter(|_| super::launcher::module_of(procedure) == library as usize)
+            import_slot(library as *mut c_void, "user32.dll", "DefWindowProcA")
+                .filter(|_| super::launcher::module_of(procedure) == library)
                 .filter(|&slot| {
                     NEXT.store((slot as *const usize).read_volatile(), Relaxed);
                     put(slot, next as *const () as usize)

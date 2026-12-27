@@ -36,6 +36,11 @@ folder, make one in `%LOCALAPPDATA%\darner`.
 
 That's all. Darner's own keyboard and mouse mode is switched off by itself, and the menu is on **F5**, as Darner uses F2.
 
+### Tequila
+
+The `mods` folder is beside `tequila.exe`; make it if there is none. That's all. Tequila's own keyboard and mouse is
+switched off by itself, and the menu is on **F5**, as Tequila uses F2.
+
 ### VODKA
 
 From the Americas Launcher, the folder is `%LOCALAPPDATA%\AmericasLauncher\sources\vodka\target\release\mods`. VODKA's own
@@ -91,7 +96,8 @@ host has no such folder, or you are on Linux, use
 
 | Host | |
 |---|---|
-| Darner v2026.12.26.01 | Played with this version |
+| Darner v2026.12.26.01 | Played with 2.0.1 |
+| Tequila v0.7.1, native version (a fork of it) | Played with this version |
 | VODKA, LMB 0.5.1 and 0.8.0, VIctory Bogdy V2.5, LARP | Tested by the makers of JF PC Native Controls with theirs, not with this version |
 | Other hosts | Not tried |
 
@@ -203,7 +209,7 @@ While a minigame uses the mouse, the camera stays still.
 
 ## Change the keys
 
-The menu is on **F5** in Darner and **F2** elsewhere. Click a key, then press the new one. Right click removes a key. The + adds a
+The menu is on **F5** in Darner and Tequila, and **F2** elsewhere. Click a key, then press the new one. Right click removes a key. The + adds a
 second one. There are tabs for the mouse, for steering and for the menu's language.
 
 ### Another key for the menu

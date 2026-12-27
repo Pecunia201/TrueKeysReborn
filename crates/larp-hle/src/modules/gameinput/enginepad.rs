@@ -73,6 +73,20 @@ fn frame() -> MutexGuard<'static, Frame> {
     FRAME.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The native versions whose input is made this way: Darner's, and Tequila's, which was made from it (read in Tequila's source:
+/// native/crates/tequila-input/src/engine.rs).
+const LIBRARIES: [&str; 2] = ["darner_native.dll", "tequila_native.dll"];
+
+/// The native version's library in this process, if it is one of [`LIBRARIES`]: its name and where it is.
+pub(super) fn library() -> Option<(&'static str, usize)> {
+    LIBRARIES.into_iter().find_map(|name| {
+        let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+        // SAFETY: a NUL-terminated name, only looked up.
+        let at = unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(wide.as_ptr()) } as usize;
+        (at != 0).then_some((name, at))
+    })
+}
+
 /// The title's pad goes through here.
 pub fn on() -> bool {
     ON.load(Relaxed)
@@ -83,11 +97,8 @@ pub fn on() -> bool {
 /// # Safety
 /// `base` is the mapped title of build 1.0.2.1, and nothing of it runs yet.
 pub unsafe fn install(base: usize) -> bool {
-    let name: Vec<u16> = "darner_native.dll\0".encode_utf16().collect();
-    // SAFETY: a NUL-terminated name, only looked up.
-    if unsafe { windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(name.as_ptr()) }.is_null() {
-        return false;
-    }
+    let Some((name, _)) = library() else { return false };
+    tracing::info!("the native version is {name}'s");
     BASE.store(base, Relaxed);
     let functions = [
         (SET_BUTTON, button as *const () as usize, &BUTTON),
