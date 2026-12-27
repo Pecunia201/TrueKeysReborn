@@ -1,0 +1,228 @@
+//! What the mouse does while a key is held.
+//! - The radio on foot shares the cover key: a tap takes cover (once let go), held it opens the radio's menu. Only while
+//!   there is a radio to open (headphones on), not while aiming; else the key is the cover's as ever.
+//! - The radio's menu, on foot and in a vehicle: the mouse sideways goes through the stations, up / down through the
+//!   menu's rows.
+//! - The character picker: a flick of the mouse to a side is the next character. The camera stays.
+
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::{Mutex, OnceLock};
+
+use super::steps::{Mode, Step, Steps};
+use super::{lock, now_ms};
+use crate::native_input::{action_hash, key_state};
+use crate::native_live::{Live, Standin};
+
+/// Held for less it is a tap.
+const HOLD_MS: u64 = 220;
+/// How long a press made here lasts.
+const PRESS_MS: u64 = 90;
+/// A push of the stick up or down.
+const PUSH_MS: u64 = 60;
+/// The controller's RB.
+const COVER: u32 = 0x300b;
+const NAMES: [&str; 6] = [
+    "INPUT_PLAYER_MENU",
+    "INPUT_SHOW_SWITCH_CHARACTER",
+    "INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_PREV",
+    "INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_NEXT",
+    "INPUT_SWITCH_CHARACTER",
+    "INPUT_SCRIPT_RB",
+];
+
+fn hashes() -> &'static [u32; 6] {
+    static HASHES: OnceLock<[u32; 6]> = OnceLock::new();
+    HASHES.get_or_init(|| NAMES.map(action_hash))
+}
+
+/// A key that is two: tapped, and held.
+#[derive(Clone, Copy)]
+struct Shared {
+    down: bool,
+    since: u64,
+    /// This press is ours to tell apart.
+    ours: bool,
+    /// The tap's own press, until then.
+    tap: u64,
+}
+
+impl Shared {
+    const fn new() -> Self {
+        Self { down: false, since: 0, ours: false, tap: 0 }
+    }
+
+    /// `may`: there is something to open. What a press is, it stays until it is let go.
+    fn step(&mut self, down: bool, may: bool, now: u64) {
+        let was = std::mem::replace(&mut self.down, down);
+        if down && !was {
+            (self.since, self.ours, self.tap) = (now, may, 0);
+        } else if !down && was && std::mem::take(&mut self.ours) && now.saturating_sub(self.since) < HOLD_MS {
+            self.tap = now + PRESS_MS;
+        }
+    }
+
+    fn held(&self, now: u64) -> bool {
+        self.down && self.ours && now.saturating_sub(self.since) >= HOLD_MS
+    }
+
+    /// Whether the tap's action hears the key; `None`: as ever.
+    fn tapped(&self, now: u64) -> Option<bool> {
+        if now < self.tap { Some(true) } else { (self.down && self.ours).then_some(false) }
+    }
+}
+
+static KEY: Mutex<Shared> = Mutex::new(Shared::new());
+/// The radio can be opened on foot; the radio's menu has stations to go through. From the title's active actions.
+static MAY_OPEN: AtomicBool = AtomicBool::new(false);
+static STATIONS: AtomicBool = AtomicBool::new(false);
+/// Presses under way, until then: the previous station, the next, the next character.
+static PRESSES: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+static SWITCHING: AtomicBool = AtomicBool::new(false);
+
+pub fn note_active(on: impl Fn(u32) -> bool) {
+    let [open, _, previous, next, ..] = *hashes();
+    MAY_OPEN.store(on(open), Relaxed);
+    STATIONS.store(on(previous) || on(next), Relaxed);
+}
+
+/// The key the radio on foot shares with the cover, if it does.
+fn shared_key(live: &Live) -> Option<u32> {
+    let cover = live.buttons.get(&COVER)?;
+    live.actions.get(&hashes()[0])?.keys.iter().copied().find(|vk| cover.contains(vk))
+}
+
+/// Each frame, before any key is fed. `foot`: on foot with nothing else that has the keys (aiming, a menu, the
+/// phone, the weapon wheel); `play`: the game has the mouse and the phone is away.
+pub fn step(live: &Live, foot: bool, play: bool) {
+    let now = now_ms();
+    let down = play && shared_key(live).is_some_and(key_state);
+    lock(&KEY).step(down, foot && MAY_OPEN.load(Relaxed), now);
+
+    static SINCE: AtomicU64 = AtomicU64::new(0);
+    static PICKER: Mutex<Steps> = Mutex::new(Steps::new());
+    let held = play && live.actions.get(&hashes()[1]).is_some_and(|a| a.keys.iter().any(|&vk| key_state(vk)));
+    let since = match (held, SINCE.load(Relaxed)) {
+        (false, _) => 0,
+        (true, 0) => now,
+        (true, since) => since,
+    };
+    SINCE.store(since, Relaxed);
+    let switching = held && now.saturating_sub(since) >= HOLD_MS;
+    if SWITCHING.swap(switching, Relaxed) != switching {
+        *lock(&PICKER) = Steps::new();
+    }
+    if switching {
+        let (dx, dy) = larp_hle::native::mouse_delta();
+        if lock(&PICKER).add(Mode::Switch, dx, dy, now).is_some() {
+            PRESSES[2].store(now + PRESS_MS, Relaxed);
+        }
+    }
+}
+
+/// The character picker has the mouse.
+pub fn switching() -> bool {
+    SWITCHING.load(Relaxed)
+}
+
+/// Whether `standin` hears the shared key `vk` now; `None`: as ever.
+pub fn key(live: &Live, standin: Standin, vk: u32) -> Option<bool> {
+    let radio = standin.own && standin.action == hashes()[0];
+    if (!radio && standin.button != COVER) || shared_key(live) != Some(vk) {
+        return None;
+    }
+    let key = *lock(&KEY);
+    if radio { Some(key.held(now_ms())) } else { key.tapped(now_ms()) }
+}
+
+/// Whether the mouse presses `standin` now.
+pub fn presses(standin: Standin) -> bool {
+    if !standin.own {
+        return false;
+    }
+    let [_, _, previous, next, switch, bumper] = *hashes();
+    let which = match standin.action {
+        a if a == previous => 0,
+        a if a == next => 1,
+        a if a == switch || a == bumper => 2,
+        _ => return false,
+    };
+    now_ms() < PRESSES[which].load(Relaxed)
+}
+
+/// The radio's menu is up: the mouse's movement as the stick it reads (right, down), and presses for the stations.
+pub fn radio(motion: Option<(i32, i32)>) -> [f32; 2] {
+    static STEPS: Mutex<Steps> = Mutex::new(Steps::new());
+    static PUSH: Mutex<([f32; 2], u64)> = Mutex::new(([0.0; 2], 0));
+    let (now, mut push) = (now_ms(), lock(&PUSH));
+    let Some((dx, dy)) = motion else {
+        *lock(&STEPS) = Steps::new();
+        *push = ([0.0; 2], 0);
+        return [0.0; 2];
+    };
+    match lock(&STEPS).add(Mode::Radio, dx, dy, now) {
+        Some(Step::Up) => *push = ([0.0, -1.0], now + PUSH_MS),
+        Some(Step::Down) => *push = ([0.0, 1.0], now + PUSH_MS),
+        Some(side) => {
+            let left = side == Step::Left;
+            if STATIONS.load(Relaxed) {
+                PRESSES[usize::from(!left)].store(now + PRESS_MS, Relaxed);
+            } else {
+                // Another of the menu's pages: its choice.
+                *push = ([if left { -1.0 } else { 1.0 }, 0.0], now + PUSH_MS);
+            }
+        }
+        None => {}
+    }
+    if now < push.1 { push.0 } else { [0.0; 2] }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{COVER, HOLD_MS, NAMES, PRESS_MS, Shared, shared_key};
+    use crate::native_input::{DEFAULT_BINDINGS, action_hash, pad_source};
+    use crate::native_live::parse;
+
+    #[test]
+    fn a_tap_is_cover_and_a_hold_the_radio() {
+        let mut key = Shared::new();
+        key.step(true, true, 1000);
+        assert_eq!((key.held(1000), key.tapped(1000)), (false, Some(false)), "not known yet");
+        key.step(false, true, 1100);
+        assert_eq!((key.held(1100), key.tapped(1100)), (false, Some(true)), "a tap");
+        assert_eq!(key.tapped(1100 + PRESS_MS), None);
+        key.step(true, true, 2000);
+        key.step(true, true, 2000 + HOLD_MS);
+        assert_eq!((key.held(2000 + HOLD_MS), key.tapped(2000 + HOLD_MS)), (true, Some(false)));
+        // Its menu up, the title may say there is none to open: still held.
+        key.step(true, false, 3000);
+        assert!(key.held(3000));
+        key.step(false, false, 3100);
+        assert_eq!((key.held(3100), key.tapped(3100)), (false, None), "no cover after the radio");
+    }
+
+    #[test]
+    fn with_no_radio_the_key_is_the_covers_at_once() {
+        let mut key = Shared::new();
+        key.step(true, false, 1000);
+        assert_eq!((key.held(1500), key.tapped(1000)), (false, None));
+        key.step(true, true, 1500);
+        assert!(!key.held(2000), "nor halfway through a press");
+        key.step(false, true, 2100);
+        assert_eq!(key.tapped(2100), None);
+    }
+
+    #[test]
+    fn the_shipped_file_has_the_radio_on_the_cover_key() {
+        let live = parse(DEFAULT_BINDINGS, pad_source);
+        assert_eq!(shared_key(&live), Some(u32::from(b'Q')));
+        assert_eq!(live.buttons[&COVER], [u32::from(b'Q')]);
+        // What the mouse presses has a line of its own, or there is nothing to press.
+        for name in NAMES {
+            assert!(live.actions.contains_key(&action_hash(name)), "{name}");
+        }
+        let quieter = &live.actions[&action_hash("INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_DECREASE")];
+        assert!(!quieter.keys.contains(&u32::from(b'Q')), "held for the menu, it would turn the radio down");
+        let moved = parse("RB = Q\nINPUT_PLAYER_MENU = none, Y\n", pad_source);
+        assert_eq!(shared_key(&moved), None, "on a key of its own nothing is told apart");
+    }
+}

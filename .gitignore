@@ -1,6 +1,9 @@
-/target
-/out
-*.tmp
+/target/
+/dist/
 __pycache__/
-/installer/target
-/addon/target
+*.log
+*.dll
+*.exe
+*.pdb
+*.dmp
+*.zip

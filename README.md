@@ -1,209 +1,255 @@
 # TrueKeysReborn
 
-Native keyboard & mouse controls for one console build of a game that PC hosts can run, with a mouse that
-also works the phone, the radio and the character switch.
+Native keyboard and mouse controls for one console build of a game that PC hosts can run. One file for your host's
+`mods` folder.
 
-A fork of [truekeys](https://github.com/FiveNine/truekeys) by FiveNine and contributors.
+> **Built on [JF PC Native Controls](https://git.gtahub.st/jfmmm/jf-pc-native-controls) by jfmmm.** Since 2.0.0, nearly
+> everything here is their work, and it is excellent. We added the radio and character switch by mouse and another way to
+> use the phone. This is a separate project: please report problems with it here, not to them.
+> [Everyone else whose work is in it](#credits).
 
-## Why a fork?
+- **Keys and mouse go to the game's own actions**, not to a pretend controller. The prompts show your keys.
+- **Change keys while you play**, in a menu beside the game.
+- **The phone is a touchscreen:** the mouse is your finger. Tap, drag and scroll.
+- **Radio:** hold `Q` and move the mouse. **Characters:** hold left `Alt` and flick the mouse.
+- **Steer with the mouse** in any vehicle.
+- **Minigames made for the mouse:** gym, pool, mini golf, fishing, lock picking and more.
+- **A controller still works** next to it.
 
-truekeys gives every key the game's own action, and does it well. But parts of the game were made for a
-stick and a D-pad, and there you were left stepping through them one press at a time. The phone was the worst:
-
-- **Picking an app** went one step per movement, and never diagonally. Here, the app you move towards is picked at once.
-- **Messages lagged.** For every text on the screen, truekeys asked Windows a question that gets slower the more
-  memory the game uses: about 85 ms each time the selection moved. Asked another way, it takes next to nothing.
-- **Lists couldn't be scrolled with the mouse.** Now they scroll at an even pace, keep going at the edge, and
-  show their heading again at the top. The game's own scrolling does the moving, so it looks like it belongs there.
-- **Calls** are answered with a left click and declined with a right click.
-
-The radio, the character switch and the weapon wheel got the same care.
-
-Why not a pull request? Three reasons:
-
-- **It is a second program.** Most of it is an add-on, `radio-mouse.dll`, which works inside the game's own menus.
-  That is a lot to ask another project to take in and look after.
-- **It needs other keys.** truekeys has a rule, *one function, one key*, and it is a good one for its defaults. This
-  layout breaks it on purpose: Enter and Space both accept, the arrows work beside W A S D, Q does two things.
-- **It is a matter of taste.** How fast a list scrolls, or a radio that is open only while you hold Q, is what we
-  like, not what every truekeys player should get with an update.
-
-The fork keeps truekeys' own code nearly as it is, so its updates can be merged. The messages fix is small and would
-suit truekeys itself.
+[Install](#install) · [Keys](#keys) · [Minigames](#minigames) · [Change the keys](#change-the-keys) · [Known issues](#known-issues) · [Build](#build) · [Credits](#credits)
 
 ## Install
 
-1. Download from [Releases](https://github.com/Pecunia201/TrueKeysReborn/releases):
-   - **Windows:** `TrueKeysReborn-<version>-windows.zip`. **Extract all of it** to a folder: `truekeys.exe` needs
-     the two DLLs next to it.
-   - **Linux:** `TrueKeysReborn-<version>-linux` (make it executable first: `chmod +x`).
-2. Run `truekeys`. On the **Install** tab, pick what you start the game with. Not on the list? Pick **Other**.
-3. Do what it says there for your host ([the same, below](#your-host)).
-4. For every host but Darner: press **Browse…** and pick the game folder (the one with the game's `.exe`). It checks
-   that the game is the [supported build](#supported-build).
-5. Press **Install**, then start the game the way you always do.
+**Had TrueKeysReborn 1.0.5 or older?** Take it out first: close the game, open the old `truekeys.exe`, pick your host and
+press **Uninstall**. By hand in Darner: delete `radio-mouse.dll` from the `mods` folder.
 
-If you have truekeys already, install over it: your own key changes are kept, and your old file stays as
-`truekeys.ini.before-<n>`. To update, run a newer version and press **Update**. **Uninstall** puts the game's files
-back and removes everything that was added.
+1. Download `TrueKeysReborn-<version>.zip` from [Releases](https://github.com/Pecunia201/TrueKeysReborn/releases).
+2. With the game closed, copy `native_input.dll` from the zip's `mods` folder into your host's `mods` folder (below).
+3. Start the game as usual.
 
-## Your host
+To update, replace the file; your keys stay. To take it out, delete it.
 
 ### Darner
 
-Darner has truekeys built in, so it only gets the add-on and its keys. No game folder is needed.
+The folder is `%LOCALAPPDATA%\darner\mods`. Paste that into the address bar of a File Explorer window. If there is no `mods`
+folder, make one in `%LOCALAPPDATA%\darner`.
 
-1. In Darner's settings, set **Keyboard and mouse controls** to **TrueKeys**, not Darner.
-2. Start the game with Darner once, then close it.
-3. Run `truekeys.exe`, pick **Darner**, and press **Install**.
-4. Start the game with Darner.
+That's all. Darner's own keyboard and mouse mode is switched off by itself, and the menu is on **F5**, as Darner uses F2.
 
-Don't also install into the game folder you use with Darner: truekeys could then be there twice.
+### VODKA
 
-The add-on recognises the truekeys inside Darner by its code, so it isn't tied to one Darner version. If a new
-version changes that code too much, the add-on says so in its log and switches off what it can't do safely.
-
-<details>
-<summary><b>By hand, without the app</b></summary>
-
-&nbsp;
-
-With the game closed, and `%LOCALAPPDATA%\darner` being Darner's folder:
-
-1. Keep a copy of the `truekeys.ini` there, then replace it with [`addon/config/truekeys.ini`](addon/config/truekeys.ini).
-2. Put `radio-mouse.dll` (from the zip) and [`addon/config/radio-mouse.ini`](addon/config/radio-mouse.ini) into the
-   `mods` folder there. Make the folder if there is none.
-
-</details>
+From the Americas Launcher, the folder is `%LOCALAPPDATA%\AmericasLauncher\sources\vodka\target\release\mods`. VODKA's own
+keyboard options (F10) can stay off.
 
 ### LarpMoreBetter (LMB)
 
-Switch LMB's own **Keyboard and mouse** mode off in its launcher, which warns about the two together. Then pick
-**LMB** and install into the game folder.
+The `mods` folder is beside `larp-launcher.exe`; make it if there is none. LMB's own keyboard and mouse has to be off: close the
+launcher, open `lmb.toml` in the same folder and add this at the end. If the file has an `[overrides]` line already, put the
+other lines under that one.
 
-### LarpCity
+For 0.9:
 
-In LarpCity's settings (F10, **Controls**), set **Input mode** to **Gamepad**, so that its own keyboard and mouse mode is
-off. It counts from the next start. Then pick **LarpCity** and install into the game folder.
+```toml
+[overrides]
+LARP_CONTROLS = "pad"
+LARP_NATIVE_KBM_PASSTHROUGH = "1"
+LARP_PROMPTS = "xbox"
+```
 
-### Tequila
+For 0.8:
 
-In Tequila's settings (F10), set **Input mode** to **Gamepad**, so that its own keyboard and mouse mode is off. It counts
-from the next start. Then pick **Tequila** and install into the game folder.
+```toml
+[overrides]
+LARP_CONTROLS = "pad"
+LARP_MAP_MOUSE = 0
+LARP_MOUSE_CAMERA = "off"
+LARP_PROMPTS = "xbox"
+LARP_VEHICLE_AUTO_CENTER = "on"
+```
 
-### VODKA and Vodka Continued
+For 0.5 to 0.7, the `mods` folder goes beside `launcher.cmd`, and these go in `env.ini` beside `options.ini`:
 
-Pick **VODKA / Vodka Continued** and install into the game folder. That also switches its own keyboard and mouse mode
-off. If the game says so at the first start, restart it once.
+```ini
+LARP_CONTROLS = pad
+LARP_MAP_MOUSE = 0
+LARP_PROMPTS = xbox
+LARP_VEHICLE_AUTO_CENTER = on
+```
 
-In Vodka Continued, keep **Settings → Graphics → Renderer** on **Normal**. The experimental **Native** renderer doesn't
-load truekeys, and with its own keyboard mode off no keys would work there. To play with Native, press **Uninstall** first.
+### VIctory Bogdy
 
-### PengVIn (Linux)
-
-Pick **PengVIn** and install into the game folder. The add-on can't run there, so you get truekeys as it is, with
-its original keys.
+The `mods` folder is beside `victory-amd.exe`. Its Bogdy Menu is on F2 too, so give one of the two
+[another key](#another-key-for-the-menu).
 
 ### Another host
 
-It should work with any host that loads the DLLs next to the game's exe, whether or not it is on this list.
+It works only with a host that loads DLLs from a `mods` folder. Switch the host's own keyboard and mouse mode off. If your
+host has no such folder, or you are on Linux, use
+[1.0.5](https://github.com/Pecunia201/TrueKeysReborn/releases/tag/v1.0.5).
 
-1. If the host has a keyboard and mouse mode of its own, switch it off.
-2. Pick **Other** and install into the game folder.
-3. Start the game. If nothing has changed, the host doesn't load those DLLs. **Uninstall** puts everything back.
-
-If the host has truekeys built in and a folder for mods, as Darner does, put `radio-mouse.dll` in that folder and use
-[these keys](addon/config/truekeys.ini) as its `truekeys.ini`.
-
-## Controls
-
-These differ from truekeys. The rest is as in [its README](README-truekeys.md#using-it).
-
-| | |
-|---|---|
-| **Phone** | Up arrow or N. Move the mouse to pick, left click / Enter / Space to open, right click / Backspace / left Ctrl to go back |
-| **Phone call** | Left click answers, right click declines |
-| **Phone camera** | Right click leaves it |
-| **Radio** | Hold Q. Mouse left / right: station. Mouse up / down: tabs. Also on foot, with headphones |
-| **Cover** | Tap Q |
-| **Switch character** | Hold left Alt, mouse left / right |
-| **Weapon wheel** | Hold Tab, point, let go: you have what you pointed at |
-| **Minimap** | Tap left Alt, or down arrow |
-| **Map** | W A S D, equally fast at any zoom |
-| **Menus** | Arrow keys and Enter too. A cursor of its own |
-| **Shops, wardrobe** | Point with the mouse. Left click selects, right click goes back, the wheel scrolls. Q / E: categories |
-| **Leave a shop, wardrobe and the like** | Left Ctrl or right click, held where the game asks for it, as in truekeys |
-| **Helicopter** | W / S: forward / back. A / D: turn. Space / left Shift: up / down. J / L: sideways |
-| **Plane** | W / S: nose down / up. A / D: bank. Space / left Shift: faster / slower |
-| **Digger arm** | Left Shift / left Ctrl: up / down |
-| **Leaning** | Motorbike: left Shift / left Ctrl. Bicycle: I / K |
-| **Trigger pressure** | Tap right Alt (truekeys: left Alt) |
-
-### Changing keys and speeds
-
-- **Keys:** the **Bindings** tab of the app, or `truekeys.ini` next to the game (with Darner: in
-  `%LOCALAPPDATA%\darner`). Leave `log_reads = on`: the add-on needs it.
-- **Mouse speeds:** `radio-mouse.ini`, next to `radio-mouse.dll`. Every line says what it does. A lower number is
-  quicker, except for `map_speed`. Changes count the next time you open that menu.
-
-## Supported build
-
-| File | SHA-256 |
-|---|---|
-| `game.exe` | `e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993` |
-
-The same one as truekeys. The installer refuses any other.
-
-## What has been tried
+### What has been tried
 
 | Host | |
 |---|---|
-| Darner v2026.12.25.01 | Made and played on it, up to add-on 0.18.1. Newer ones have passed their automatic tests |
-| Other Darner versions | Not tried |
-| LMB, LarpCity, Tequila | Not tried. The steps come from reading their code. LarpCity Neo is a different program and wasn't checked |
-| Vodka Continued | Not tried in the game. Checked against the code of 1.1.2 |
-| VODKA, PengVIn | Not tried. The steps are truekeys' own |
+| Darner v2026.12.26.01 | Played with this version |
+| VODKA, LMB 0.5.1 and 0.8.0, VIctory Bogdy V2.5, LARP | Tested by the makers of JF PC Native Controls with theirs, not with this version |
 | Other hosts | Not tried |
 
 If you try it on another host, please open an issue and say how it went.
 
-## Troubleshooting
+## Keys
 
-`radio-mouse.log`, next to `radio-mouse.dll`, says what the add-on found.
+These are a US keyboard's. On other layouts you start with the keys in the same places. The complete list is in
+[`docs/native-input-defaults.md`](docs/native-input-defaults.md).
 
-| What you see | What to do |
+### On foot
+
+| Key | What it does |
 |---|---|
-| Nothing changed in the game | Is there a `radio-mouse.log`? If not, the add-on wasn't loaded: install again, for the right host |
-| Tab opens no weapon wheel | The add-on isn't running. These keys need it: install again, or go back to truekeys' own `truekeys.ini` |
-| The log says it can't read this truekeys | Your Darner is too new for this version. Look for an update, or open an issue with the log |
-| The mouse does nothing on the phone after a crash | Delete `radio-mouse-phone-trial.txt`, next to the DLL |
-| Keys do two things at once | Your host's own keyboard mode is still on: see [Your host](#your-host) |
-| Antivirus warning | See [truekeys' explanation](README-truekeys.md#antivirus-warnings). It holds for the add-on too: it changes the game's code in memory and reads the mouse and keyboard. You can [build it yourself](#build) |
+| `W` `A` `S` `D` | Move |
+| `Shift` / `Space` / `Ctrl` | Sprint / jump / crouch (dive while swimming) |
+| `E` / `F` | Interact / enter or leave a vehicle |
+| `Q` | Tap: cover. Hold with headphones on: [radio](#radio). Hold without: eat or drink to the end |
+| Left `Alt` (hold) | Character switch: flick the mouse to a side, or click the middle button, for the next one |
+| `C` / `V` | Look behind / first or third person |
+| `Z` | Tap: minimap. Hold: camera menu |
+| `M` / `Esc` | Map / pause |
+| Middle mouse | [Phone](#phone) |
+| `Tab` (hold) | Weapon wheel |
+| `1` / `2` / `3` / `4` | Sidearms / long guns / melee / explosives |
+| `5` / `H` | Binoculars, flashlight, fishing rod / flashlight in the hand |
+| Key left of `1` | Healing pills; with `Shift`, an adrenaline shot |
+| `Shift`+`1` to `8` | Smoke / mask / body armor / glasses / hat / drop the bag / bike helmet / headphones |
+| `Caps Lock` | Special ability |
 
-More: [truekeys' troubleshooting](README-truekeys.md#troubleshooting).
+### Radio
 
-## How it works
+Hold `Q`, in a vehicle or on foot with headphones on, and keep it held.
 
-- **truekeys** (`crates/`) sends the game's own actions, never controller input. How: [its README](README-truekeys.md#how-it-works).
-- **The add-on** (`addon/`) reads the mouse while a menu is open and moves the selection in the game's own lists.
-  truekeys loads it from the game's folder and tells it where everything is. In a host with truekeys built in, it
-  finds that by its code. More: [addon/README.md](addon/README.md).
-- The game's functions are checked before anything is changed, and only in memory. No game file is included, and the
-  game's exe isn't changed.
+| | |
+|---|---|
+| Mouse left / right | Station |
+| Mouse up / down | The menu's rows |
+| Wheel | Tabs |
+| `R` / `E` | Quieter / louder |
+
+### Phone
+
+| | |
+|---|---|
+| Middle mouse | Takes the phone out |
+| Move the mouse | Moves the dot, your finger. What it is on is selected |
+| Left click | Tap |
+| Hold left and move | Drag the page, or swipe between pictures |
+| Wheel | Scroll |
+| Right click | Back; on the home screen it closes the phone. Also hangs up |
+| Hold middle and move | Look around |
+
+"Phone by mouse" in the menu has two other ways. **Glide**: no dot, the mouse goes from item to item. **Trackball**: hold the
+middle button and move to step through the items. The dot's speed, color and opacity are there too.
+
+In the phone's camera and photo mode the mouse turns the camera, the wheel zooms and left / right arrow change the filter.
+
+### Combat
+
+| Key | What it does |
+|---|---|
+| Right / left mouse | Aim / fire |
+| `R` / `X` / `G` | Reload / switch shoulder / detonate |
+| Middle mouse, wheel while aiming | Look through the sights, zoom |
+| `Shift` while zoomed in | Steady aim |
+| `R` / `T` / `Space` in a fist fight | Attack / grab / block |
+
+### Vehicles
+
+| Key | What it does |
+|---|---|
+| `W` / `S` / `Space` | Gas / brake and reverse / handbrake |
+| Hold left mouse and move | Steer with the mouse; lean a bike; pitch and roll in the air |
+| `Shift` / `Ctrl` | Lean on a bike; an excavator's arm. `Shift` is also nitrous |
+| `E` / `H` | Horn / headlights |
+| `,` / `.` | Turn signals; both together: hazard lights |
+| `Q` (hold) | Radio and vehicle settings |
+| `W` / `S`, `A` / `D` in the air | Throttle, yaw |
+| Numpad `8` `5` `4` `6` in the air | Pitch, roll. No numpad? Hold left mouse, or pick other keys in the menu |
+| `Space` in the air | Fire |
+
+### Menus
+
+Point with the mouse, left click selects, right click goes back, the wheel scrolls. `Q` / `E` change the tab.
+
+## Minigames
+
+While a minigame uses the mouse, the camera stays still.
+
+- **Gym:** hold right mouse to hold the weight, mouse up lifts, mouse down lowers. Lower it slowly. `E` is the tap.
+- **Pool:** hold right mouse to aim. Hold left mouse and let go at the power you want; or, with it held, draw the mouse back and
+  push it forward fast. `Space` is spin, `C` the camera from above.
+- **Mini golf:** hold right mouse to aim, hold left mouse and let go at the power you want.
+- **Fishing:** hold right mouse and move the mouse in small circles.
+- **Lock pick, hotwire and the like:** the mouse is the right stick. For the hotwire, `W` `A` `S` `D` turn the left ring.
+- **Something that wants a controller's triggers:** `Shift` and the menu's key open the Trigger Simulator, which works them with
+  your mouse buttons. Its **?** explains it.
+
+## Change the keys
+
+The menu is on **F5** in Darner and **F2** elsewhere. Click a key, then press the new one. Right click removes a key. The + adds a
+second one. There are tabs for the mouse, for steering and for the menu's language.
+
+### Another key for the menu
+
+Start the game once and close it. In the `mods` folder, open `native-input\native-input.ini` and change `MenuKey`, `F1` to `F24`.
+
+### The files
+
+They are in `mods\native-input`: `native-bindings.ini` has the keys, `bindings.ini` the mouse. An update never replaces them.
+
+## Good to know
+
+- Leave the game's **Aiming** and **Interact** settings on **Hold**. For press once to aim, use **Toggle aim** in the menu.
+- Don't combine it with another keyboard and mouse mod.
+- With headphones on, holding `Q` is the radio, so it doesn't eat or drink to the end.
+
+## Known issues
+
+- It hasn't been played to the end of the game. A later minigame may not work with the mouse yet: keep a controller nearby.
+- In the game's menus, buttons at the bottom that show two keys, a stick or a trigger can't be clicked.
+- A controller connected while playing does nothing until you pause and unpause with it.
+- The back button drawn on the phone's screen does nothing; use right click.
+
+**Reporting a problem:** put `Log = 1` in `native-input.ini`, play until it happens, and send `native-input.log` with your issue.
 
 ## Build
 
-GitHub builds everything on each push ([build.yml](.github/workflows/build.yml)). On Windows, the add-on alone, tested
-and with its settings, into `out\radio-mouse`:
+On Windows, with [Rust](https://rustup.rs), the Visual Studio C++ build tools and Python 3.8+:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File addon\package.ps1
+cargo test --locked --lib -p native-mod -p larp-hle
+cargo build --locked --release -p native-mod
+python scripts/package.py
 ```
 
-The rest is as in [truekeys' README](README-truekeys.md#build); the installer needs the add-on built first.
+The packages are then in `dist`. GitHub does the same on each push ([build.yml](.github/workflows/build.yml)).
+
+## Credits
+
+- **jfmmm**, for [JF PC Native Controls](https://git.gtahub.st/jfmmm/jf-pc-native-controls): this project is version 1.5.2 of it,
+  with our changes. Ours are in `apps/native-mod/src/reborn`, and the places that call it.
+
+And, as JF PC Native Controls credits them:
+
+- **[VODKA](https://github.com/skuza-oss/vodka)** (a fork of `larp`): the crates under `crates`.
+- **Night6767**: the input engine, from NativeKeyboardandMouse build 22p, and its
+  [research](https://rentry.co/native-keymouse).
+- **FiveNine**, for [truekeys](https://github.com/FiveNine/truekeys): how the number keys equip a weapon. This project was a fork
+  of truekeys up to 1.0.5, and the phone's Glide mode began with its menu hover.
+- **meonline42**: the mouse in the menus ([VODKA PR 3860](https://github.com/skuza-oss/vodka/pull/3860)).
+- **TrustNo1**, for Darner: the hover that sets the focus at once.
+- **nicolasferreiraxn**: the prompt key icons and the minigames' action list.
+- **[Kenney](https://kenney.nl/assets/input-prompts)**: the keyboard and mouse pictures.
+
+No game files, game code or game assets are included.
 
 ## License
 
-[GNU General Public License v3.0](LICENSE), as truekeys, except the third-party content in
-[THIRD-PARTY.md](THIRD-PARTY.md). truekeys is by FiveNine and its contributors; this fork isn't connected with them, so
-please report problems with it here.
+[GNU General Public License v3.0](LICENSE) or later, as the code it is built from.

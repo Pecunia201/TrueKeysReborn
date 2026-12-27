@@ -1,0 +1,33 @@
+# Changelog
+
+Each version's section is the text of its release page.
+
+## 2.0.0
+
+**A new base.** TrueKeysReborn is now built on [JF PC Native Controls](https://git.gtahub.st/jfmmm/jf-pc-native-controls) 1.5.2
+by **jfmmm**. Nearly everything in this version is their work. Thank you!
+
+New for you if you used 1.0.5:
+
+- **One file, no installer.** Put `native_input.dll` in your host's `mods` folder.
+- **A menu beside the game** to change the keys, the mouse and more while you play: `F5` in Darner, `F2` elsewhere.
+- **The phone is a touchscreen.** The mouse moves a dot on it: click to tap, drag or use the wheel to scroll, right click to
+  go back. The middle mouse button takes the phone out.
+- **The mouse works in the pause menu**, its pages and the settings.
+- **Minigames by mouse:** gym, pool, mini golf, fishing, lock picking and more.
+- **Steer with the mouse**, turn signals, keys for single weapons and items, and a controller still works beside it all.
+
+What we added to it:
+
+- **Radio:** hold `Q`, in a vehicle and also on foot with headphones on. Mouse left / right changes the station. A tap of `Q`
+  is still cover. Radio volume down is on `R`.
+- **Characters:** hold left `Alt` and flick the mouse to a side for the next character.
+- **Another way to use the phone**, "Glide" in the menu: the mouse goes from item to item, without the dot.
+
+**Before you install:** take the old version out. Close the game, open the old `truekeys.exe`, pick your host and press
+**Uninstall**. Your old key changes don't carry over, as this version has a keys file of its own.
+
+**Your host needs a `mods` folder that it loads DLLs from.** For one without, and for Linux,
+[1.0.5](https://github.com/Pecunia201/TrueKeysReborn/releases/tag/v1.0.5) stays available.
+
+Played on Darner v2026.12.26.01. How to install: [README](https://github.com/Pecunia201/TrueKeysReborn#install).
