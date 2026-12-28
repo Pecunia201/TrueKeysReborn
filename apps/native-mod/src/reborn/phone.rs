@@ -5,6 +5,9 @@ pub const GAP_MS: u64 = 120;
 /// The second step comes this long after the first: once that one's press and its rest are over.
 const SECOND_MS: u64 = 100;
 const IDLE_MS: u64 = 120;
+/// See [`Phone::post`].
+const TURN_MS: u64 = 400;
+const SOONEST_MS: u64 = 140;
 
 pub type Move = (i32, i32);
 
@@ -13,11 +16,15 @@ pub struct Phone {
     last_move: u64,
     next: u64,
     second: Option<(Move, u64)>,
+    /// The way the last step up or down went, and when, for [`Phone::post`].
+    went: (i32, u64),
+    /// How far the other way since.
+    back: i32,
 }
 
 impl Phone {
     pub const fn new() -> Self {
-        Self { sum: (0, 0), last_move: 0, next: 0, second: None }
+        Self { sum: (0, 0), last_move: 0, next: 0, second: None, went: (0, 0), back: 0 }
     }
 
     /// Movement in, the step out. `counts` = for one step, `whole` = the size of the step given.
@@ -48,6 +55,36 @@ impl Phone {
         Some(first)
     }
 
+    /// The same among big posts. The further the mouse went, the sooner comes the next ([`SOONEST_MS`]), and what
+    /// was left over counts for it. For [`TURN_MS`] after one, movement the other way is only the mouse put back,
+    /// unless it is far.
+    pub fn post(&mut self, (dx, dy): Move, now: u64, counts: i32, whole: i32, gap: u64) -> Option<Move> {
+        let since = now.saturating_sub(self.went.1);
+        if dy.signum() * self.went.0 < 0 && since < TURN_MS {
+            (self.sum, self.last_move) = ((0, 0), now);
+            self.back += dy.abs();
+            if self.back < 2 * counts {
+                return None;
+            }
+            (self.sum, self.next) = ((0, dy.signum() * counts), now);
+        } else if dy != 0 {
+            self.back = 0;
+        }
+        let along = if now.saturating_sub(self.last_move) >= IDLE_MS { dy } else { self.sum.1.saturating_add(dy) };
+        let far = (along.abs() - counts).clamp(0, counts) as u64;
+        if self.went.0 != 0 && since >= gap - gap.saturating_sub(SOONEST_MS) * far / counts.max(1) as u64 {
+            self.next = self.next.min(now);
+        }
+        let step = self.add((dx, dy), now, counts, whole, gap);
+        if let Some((_, y)) = step.filter(|s| s.1 != 0) {
+            (self.went, self.back) = ((y.signum(), now), 0);
+            if self.second.is_none() {
+                self.sum.1 = y.signum() * (along.abs() - counts).clamp(0, counts / 2);
+            }
+        }
+        step
+    }
+
     /// The second step of a diagonal, once due.
     pub fn second(&mut self, now: u64) -> Option<Move> {
         let (m, _) = self.second.filter(|&(_, at)| now >= at)?;
@@ -76,6 +113,25 @@ mod tests {
         // 0.8 s of a fast sweep: 7 steps as a rule, 4 there.
         let n = |counts, gap| { let mut p = Phone::new(); (0..100).filter(|i| p.add((0, 20), 1000 + i * 8, counts, 100, gap).is_some()).count() };
         assert_eq!((n(80, GAP_MS), n(120, 200)), (7, 4));
+    }
+
+    #[test]
+    fn among_posts_there_is_no_way_back_for_a_moment() {
+        let mut p = Phone::new();
+        let mut go = |d: Move, n: u64, from: u64| (0..n).filter_map(|i| p.post(d, from + i * 8, 120, 100, 200)).collect::<Vec<_>>();
+        assert_eq!(go((0, 20), 6, 1000), [(0, 100)]);
+        assert!(go((1, -6), 39, 1060).is_empty(), "the mouse put back");
+        assert_eq!(go((0, 20), 6, 1390), [(0, 100)], "and on at once");
+        assert_eq!(go((0, -20), 6, 1850), [(0, -100)], "later up as easily as down");
+        assert!(go((0, 20), 11, 1900).is_empty(), "the same the other way");
+        assert_eq!(go((0, 20), 1, 1988), [(0, 100)], "but far enough it is meant");
+    }
+
+    #[test]
+    fn among_posts_the_faster_the_mouse_the_sooner_the_next() {
+        // A second of it, a frame each 8 ms.
+        let n = |dy| { let mut p = Phone::new(); (0..125).filter(|i| p.post((0, dy), 1000 + i * 8, 120, 100, 200).is_some()).count() };
+        assert_eq!((n(2), n(4), n(20)), (2, 4, 7));
     }
 
     #[test]

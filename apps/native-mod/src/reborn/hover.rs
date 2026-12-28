@@ -764,11 +764,33 @@ pub fn other_input(now: u64) {
     STOP.store(true, Ordering::Relaxed);
     LOOK.store(now + 300, Ordering::Relaxed);
 }
+/// The home screen shows, and the wheel's notches there (up positive): as the mouse, they pick at once.
+pub static HOME: AtomicBool = AtomicBool::new(false);
+pub static NOTCHES: AtomicI32 = AtomicI32::new(0);
+/// A page of an app shows, and nothing of it is for here: the mouse is an unseen pointer there (`larp_hle`'s `phone`).
+pub static APP: AtomicBool = AtomicBool::new(false);
+pub static POINTER: AtomicBool = AtomicBool::new(false);
+/// The select button went down.
+pub static SELECTED: AtomicBool = AtomicBool::new(false);
+/// When (ms) the app opened last was asked for again; 0: not. It waits this long for the home screen.
+pub static FORWARD: AtomicU64 = AtomicU64::new(0);
+const FORWARD_MS: u64 = 800;
+/// It is picked, and seen to be ([`OPEN`]) after the first of these and until the second.
+static OPENING: AtomicBool = AtomicBool::new(false);
+const OPENING_MS: [u64; 2] = [20, 600];
+/// Asked for already, the home screen need not have settled for long.
+const STEADY_ASKED_MS: u64 = 25;
+/// Not picked by then, as the game may just have had something else to do: once more.
+const AGAIN_MS: u64 = 150;
+/// It is the one picked: select it.
+pub static OPEN: AtomicBool = AtomicBool::new(false);
+
 /// There is something to do without movement.
 pub fn due(now: u64) -> bool {
     let look = LOOK.load(Ordering::Relaxed);
     let glide = GLIDE.load(Ordering::Relaxed);
-    HELD.load(Ordering::Relaxed) || look != 0 && now >= look || glide != 0 && now >= glide
+    let asked = NOTCHES.load(Ordering::Relaxed) != 0 || SELECTED.load(Ordering::Relaxed) || FORWARD.load(Ordering::Relaxed) != 0 || OPENING.load(Ordering::Relaxed);
+    asked || HELD.load(Ordering::Relaxed) || look != 0 && now >= look || glide != 0 && now >= glide
 }
 
 #[derive(Default)]
@@ -780,6 +802,10 @@ struct Hover {
     of: (usize, usize),
     /// The app opened from the home screen: its place there, 1 the first (0: the wide button).
     app: Option<usize>,
+    /// The home screen shows; the app last opened there; the one being opened again, since when.
+    home: bool,
+    opened: Option<usize>,
+    again: Option<(Act, u64)>,
     top: Top,
     /// What was logged about it last, and how many lines so far.
     said: Option<Then>,
@@ -841,9 +867,20 @@ fn moved_in(base: usize, d: (i32, i32), now: u64, counts: i32, note: &mut dyn Fn
         }
     }
     if FORGET.swap(false, Ordering::Relaxed) {
-        h.app = None;
+        (h.app, h.home) = (None, false);
+    }
+    if SELECTED.swap(false, Ordering::Relaxed) && h.home {
+        // By the keys it may be on another than the mouse picked; just picked, the game may not say so yet.
+        let sure = screen == h.screen && now.saturating_sub(h.picked_at) >= 100;
+        let on = if sure { on_now(base, &found).and_then(|c| app_of(&found[c])) } else { None };
+        h.opened = on.or(h.app).or(h.opened);
     }
     if screen != h.screen || h.since == 0 {
+        (h.home, h.again) = (false, None);
+        for on in [&HOME, &APP] {
+            on.store(false, Ordering::Relaxed);
+        }
+        OPENING.store(false, Ordering::Relaxed);
         (h.screen, h.since, h.last) = (screen, now.max(1), None);
         h.pointer.reset();
         h.noted = false;
@@ -856,7 +893,8 @@ fn moved_in(base: usize, d: (i32, i32), now: u64, counts: i32, note: &mut dyn Fn
         h.run = (0, 0, 0);
     }
     HELD.store(h.rows.held(), Ordering::Relaxed);
-    if now.saturating_sub(h.since) < STEADY_MS {
+    let steady = if FORWARD.load(Ordering::Relaxed) != 0 { STEADY_ASKED_MS } else { STEADY_MS };
+    if now.saturating_sub(h.since) < steady {
         return Done::Used;
     }
     if !h.noted {
@@ -875,6 +913,25 @@ fn moved_in(base: usize, d: (i32, i32), now: u64, counts: i32, note: &mut dyn Fn
     let all: Vec<Item> = found.iter().map(|f| f.item).collect();
     let column = !matches!(h.app, Some(PHOTOS | GALLERY | ESTATE)) && found.iter().all(|f| matches!(f.act, Act::Row { .. })) && long_list(&all);
     let apps = found.len() >= LONG && !column && found.iter().any(|f| mark(base, f.own).is_some_and(|m| r64(m) == base + ICON_HIGHLIGHT));
+    h.home = apps;
+    HOME.store(apps, Ordering::Relaxed);
+    // Big posts, one under the other, go one by one by the phone's own steps.
+    let posts = !all.is_empty() && all.iter().all(|i| i.h > 300.0);
+    APP.store(!apps && !posts, Ordering::Relaxed);
+    // A notch is the movement from one app to the next. Where the home screen has gone since, a step of the phone's own.
+    let notches = NOTCHES.swap(0, Ordering::Relaxed);
+    if !apps && !posts && POINTER.load(Ordering::Relaxed) {
+        LOOK.store(0, Ordering::Relaxed);
+        GLIDE.store(0, Ordering::Relaxed);
+        h.rows.release();
+        HELD.store(false, Ordering::Relaxed);
+        return Done::Used;
+    }
+    let one = if apps { counts } else if column { LIST_COUNTS } else { 100 };
+    let d = (d.0, d.1.saturating_sub(notches.saturating_mul(one)));
+    if again(base, h, &found, now, note) {
+        return Done::Used;
+    }
     let look = LOOK.load(Ordering::Relaxed);
     PACE.store(pace(h.app, &all), Ordering::Relaxed);
     let look = look != 0 && now >= look && LOOK.swap(0, Ordering::Relaxed) != 0;
@@ -971,7 +1028,14 @@ fn moved_in(base: usize, d: (i32, i32), now: u64, counts: i32, note: &mut dyn Fn
     }
     let items: Vec<Item> = found.iter().map(|f| f.item).collect();
     let choice = if apps {
-        h.pointer.step(&items, current, d, now, counts)
+        if notches != 0 {
+            h.pointer.level();
+        }
+        match h.pointer.step(&items, current, d, now, counts) {
+            // At the edge the mouse only stops, as on the desktop; the wheel goes round.
+            Choice::Beyond(..) if notches == 0 => Choice::Keep,
+            choice => choice,
+        }
     } else {
         let Some(c) = current else {
             h.rows.release();
@@ -1058,6 +1122,53 @@ fn moved_in(base: usize, d: (i32, i32), now: u64, counts: i32, note: &mut dyn Fn
             Done::Used
         }
     }
+}
+
+/// The forward button: picks the app opened last on the home screen, and has it selected once it is the one
+/// picked. Whether it is at that: the mouse then moves nothing.
+fn again(base: usize, h: &mut Hover, found: &[Found], now: u64, note: &mut dyn FnMut(String)) -> bool {
+    if let Some((act, at)) = h.again {
+        let age = now.saturating_sub(at);
+        let there = h.home && on_now(base, found).is_some_and(|c| found[c].act == act);
+        if h.home && age < OPENING_MS[0] || h.home && !there && age < OPENING_MS[1] {
+            if !there
+                && now.saturating_sub(h.picked_at) >= AGAIN_MS
+                && let Some(f) = found.iter().find(|f| f.act == act)
+            {
+                h.picked_at = now;
+                // SAFETY: on the UI's thread (frame), objects found this moment.
+                unsafe { pick(base, f.act, f.own) };
+            }
+            return true;
+        }
+        h.again = None;
+        OPENING.store(false, Ordering::Relaxed);
+        let open = there && age < OPENING_MS[1];
+        OPEN.store(open, Ordering::Relaxed);
+        note(format!("forward: {}", if open { "opens it" } else { "it was not picked" }));
+        return open;
+    }
+    let asked = FORWARD.load(Ordering::Relaxed);
+    if asked == 0 || !h.home && now.saturating_sub(asked) < FORWARD_MS {
+        return false;
+    }
+    FORWARD.store(0, Ordering::Relaxed);
+    let i = h.opened.filter(|_| h.home).and_then(|app| found.iter().position(|f| app_of(f) == Some(app)));
+    note(format!("forward: home {}, last opened {:?}, item {i:?}", h.home, h.opened));
+    let Some(i) = i else { return false };
+    h.pointer.reset();
+    h.app = h.opened;
+    if on_now(base, found) == Some(i) {
+        // As it was left: nothing to wait for.
+        OPEN.store(true, Ordering::Relaxed);
+        return true;
+    }
+    // SAFETY: on the UI's thread (frame), objects found this moment.
+    unsafe { pick(base, found[i].act, found[i].own) };
+    (h.last, h.picked_at) = (Some(found[i].act), now);
+    h.again = Some((found[i].act, now));
+    OPENING.store(true, Ordering::Relaxed);
+    true
 }
 
 // --- Shops and the wardrobe: a pointer that shows ---------------------------------------------------
@@ -1788,6 +1899,48 @@ mod tests {
             // It did not take that: a key press the same way.
             d(node + 0x19C, 0);
             assert_eq!(go(5, 0, 2700), Done::Keys(100, 0));
+            // The wheel: a row a notch, at once.
+            d(node + 0x19C, 1);
+            NOTCHES.store(-1, Ordering::Relaxed);
+            assert!(due(0) && HOME.load(Ordering::Relaxed));
+            go(0, 0, 2701);
+            assert_eq!(r32(node + 0x19C), 4, "down");
+            NOTCHES.store(-1, Ordering::Relaxed);
+            go(0, 0, 2703);
+            assert_eq!(r32(node + 0x19C), 7, "and down again, however soon");
+            NOTCHES.store(2, Ordering::Relaxed);
+            go(0, 0, 2706);
+            assert_eq!(r32(node + 0x19C), 1, "two up");
+            // App 4 is opened; back on the home screen, with another picked, forward opens it again.
+            d(node + 0x19C, 4);
+            SELECTED.store(true, Ordering::Relaxed);
+            go(0, 0, 2810);
+            d(node + 0x19C, 0);
+            FORWARD.store(2820, Ordering::Relaxed);
+            go(0, 0, 2820);
+            assert_eq!((ASKED.load(Ordering::Relaxed), OPEN.load(Ordering::Relaxed)), (4, false), "picked first");
+            assert_eq!(go(300, 0, 2840), Done::Used);
+            assert_eq!(r32(node + 0x19C), 4, "the mouse moves nothing meanwhile");
+            go(0, 0, 2890);
+            assert!(OPEN.swap(false, Ordering::Relaxed) && !OPENING.load(Ordering::Relaxed));
+            // Not picked: once more. Never picked: nothing is opened.
+            d(node + 0x19C, 0);
+            FORWARD.store(2900, Ordering::Relaxed);
+            go(0, 0, 2900);
+            d(node + 0x19C, 0);
+            go(0, 0, 2970);
+            assert_eq!(r32(node + 0x19C), 0, "not yet");
+            go(0, 0, 3060);
+            assert_eq!((r32(node + 0x19C), OPEN.load(Ordering::Relaxed)), (4, false));
+            d(node + 0x19C, 0);
+            go(0, 0, 3510);
+            assert!(!OPEN.load(Ordering::Relaxed) && !OPENING.load(Ordering::Relaxed));
+            // Still on it: at once.
+            d(node + 0x19C, 4);
+            FORWARD.store(3512, Ordering::Relaxed);
+            go(0, 0, 3512);
+            assert!(OPEN.swap(false, Ordering::Relaxed) && !OPENING.load(Ordering::Relaxed));
+            d(node + 0x19C, 0);
             // Home screen: a wide button, a list of its own, over the apps; the apps have the focus.
             let light = widget(base, &[], [0.0; 4]);
             p(light, base + ROW_HIGHLIGHT);
@@ -1815,17 +1968,17 @@ mod tests {
             d(node + 0x19C, 2);
             p(wrapper, root);
             LEAF.store(node, Ordering::Relaxed);
-            go(1, 0, 3000);
-            go(0, -60, 3200);
+            go(1, 0, 3520);
+            go(0, -60, 3720);
             assert_eq!((LEAF.load(Ordering::Relaxed), HANDED.load(Ordering::Relaxed)), (top, 1), "up to the button");
             // The apps still remember app 2 and both stay lit: the button is where it goes on from.
-            go(0, 60, 3260);
-            assert_eq!((LEAF.load(Ordering::Relaxed), HANDED.load(Ordering::Relaxed), r32(node + 0x19C)), (node, 2, 2), "and down again");
-            go(0, 60, 3320);
+            go(0, 90, 3780);
+            assert_eq!((LEAF.load(Ordering::Relaxed), HANDED.load(Ordering::Relaxed), r32(node + 0x19C)), (node, 2, 2), "and down again, where it came up");
+            go(0, 60, 3840);
             assert_eq!((HANDED.load(Ordering::Relaxed), r32(node + 0x19C)), (2, 5), "within the apps nothing is handed over");
             // The arrow keys go up to the button; the mouse goes on from it.
             LEAF.store(top, Ordering::Relaxed);
-            go(0, 60, 5000);
+            go(0, 90, 5000);
             assert_eq!((LEAF.load(Ordering::Relaxed), HANDED.load(Ordering::Relaxed)), (node, 3));
             assert!(r32(node + 0x19C) < 3);
             // A list of rows, as messages: for the keys, nothing picked.
@@ -1872,6 +2025,11 @@ mod tests {
             assert_eq!((go(0, 200, 6900), r32(reminders + 0x19C)), (Done::Used, 1));
             assert_eq!((go(0, 200, 6966), r32(reminders + 0x19C)), (Done::Used, 2));
             assert_eq!(SCROLLED.load(Ordering::Relaxed), rows[2]);
+            // With the unseen pointer there, nothing of it is for here.
+            assert!(APP.load(Ordering::Relaxed) && !HOME.load(Ordering::Relaxed));
+            POINTER.store(true, Ordering::Relaxed);
+            assert_eq!((go(0, 200, 7100), r32(reminders + 0x19C)), (Done::Used, 2));
+            POINTER.store(false, Ordering::Relaxed);
             ASKED.store(1, Ordering::Relaxed);
             // Messages in full: a heading over eight rows, in a frame that shows three.
             let row = |i: usize| {

@@ -1,9 +1,17 @@
 //! An unseen pointer over the phone's items: the mouse moves it, the nearest item is picked.
 //! Distances are in items, so apps and messages of any size take the same movement. Pure.
 
-/// The mouse rested this long: the pointer goes back to the middle of the picked item.
-/// More than a slow frame, or movement would be lost between two of them.
+/// The mouse rested this long: what comes is another movement ([`Choice::Beyond`]). The pointer stays where it is, as the
+/// desktop's does: what is aimed at by eye is reached by the same way each time.
 const IDLE_MS: u64 = 260;
+/// So far (in items) the pointer goes into a wide item over a grid, and is there as it comes.
+const WIDE_DEEP: f32 = 0.9;
+/// On it a way to a side counts so many times, slow (first) and fast (second: the app at that side is meant); and at
+/// which speeds (items in a second).
+const ASIDE: [f32; 2] = [1.0, 2.0];
+const ASIDE_SPEED: [f32; 2] = [5.0, 15.0];
+/// And for this long after, if it goes on that way: a hand often goes down first, and only then aside.
+const ASIDE_MS: u64 = 150;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Item {
@@ -31,6 +39,10 @@ pub struct Pointer {
     last_move: u64,
     /// The item this movement began on has not been left yet.
     began_here: bool,
+    /// Items in a second.
+    speed: f32,
+    /// When a wide item was left.
+    aside: u64,
 }
 
 /// The distance from one item to the next: the smallest step between middles, else its size.
@@ -59,10 +71,22 @@ impl Pointer {
         self.off = None;
     }
 
+    /// Back to the middle of its row: a notch of the wheel is a whole one from there.
+    pub fn level(&mut self) {
+        if let Some(off) = &mut self.off {
+            off.1 = 0.0;
+        }
+    }
+
     /// `current` = the picked item, if known. `counts` = mouse movement from one item to the next.
     pub fn step(&mut self, items: &[Item], current: Option<usize>, (dx, dy): (i32, i32), now: u64, counts: i32) -> Choice {
-        let idle = now.saturating_sub(self.last_move) >= IDLE_MS;
+        let since = now.saturating_sub(self.last_move);
+        let idle = since >= IDLE_MS;
         self.last_move = now;
+        let per = counts.max(1) as f32;
+        // The clock goes in steps of 16 ms.
+        let speed = (dx as f32).hypot(dy as f32) / per * 1000.0 / if idle { 40.0 } else { since.clamp(16, 50) as f32 };
+        self.speed = if idle { speed } else { (self.speed + speed) / 2.0 };
         if items.is_empty() {
             return Choice::Keep;
         }
@@ -71,20 +95,41 @@ impl Pointer {
         let ends = |f: fn(&Item) -> f32| (items.iter().map(f).fold(f32::INFINITY, f32::min), items.iter().map(f).fold(f32::NEG_INFINITY, f32::max));
         let ((x0, x1), (y0, y1)) = (ends(|i| i.x), ends(|i| i.y));
         if idle || self.off.is_none() {
-            // On an item as wide as several columns it stays in its column.
-            let wide = current.map(|c| items[c].w / px).filter(|w| *w > 1.5).unwrap_or(0.0);
-            self.off = Some((self.off.map_or(0.0, |o| o.0.clamp(-wide / 2.0, wide / 2.0)), 0.0));
+            self.off = Some(self.off.unwrap_or_default());
             self.began_here = true;
         }
-        let (ox, oy) = self.off.unwrap_or_default();
+        let (ox, mut oy) = self.off.unwrap_or_default();
         // No item known (messages just opened): from the topmost, leftmost one.
         let first = (0..items.len()).min_by(|&a, &b| items[a].y.total_cmp(&items[b].y).then(items[a].x.total_cmp(&items[b].x))).unwrap_or(0);
         let from = current.map_or((items[first].x, items[first].y), |c| (items[c].x, items[c].y));
-        let per = counts.max(1) as f32;
-        let (x, y) = (from.0 + (ox + dx as f32 / per) * px, from.1 + (oy + dy as f32 / per) * py);
-        // No further than just past the ends: turning round answers at once.
+        // Over a grid, an item as wide as several columns: the pointer is as free on it as elsewhere, and comes out where
+        // it is.
+        let wide = |i: usize| items.len() > 1 && i == first && items[i].w > px * 1.5;
+        // Nor how far up: it goes no further than that, and is soon back among the others.
         let edge = 0.45;
-        let clamped = (x.clamp(x0 - edge * px, x1 + edge * px), y.clamp(y0 - edge * py, y1 + edge * py));
+        let top = &items[first];
+        let highest = if wide(first) { top.y + top.h / 2.0 - WIDE_DEEP * py } else { y0 - edge * py };
+        let (mut across, mut along) = (dx as f32 / per, dy as f32 / per);
+        let fast = ((self.speed - ASIDE_SPEED[0]) / (ASIDE_SPEED[1] - ASIDE_SPEED[0])).clamp(0.0, 1.0);
+        let gain = ASIDE[0] + fast * (ASIDE[1] - ASIDE[0]);
+        if current.is_some_and(wide) {
+            // Each movement has the same way down, whatever came of the last one.
+            if idle {
+                oy = (highest - from.1) / py;
+            }
+            let to = ox + across * gain;
+            let most = ((x1 - x0) / 2.0 / px + edge).max(0.0);
+            // At a side already, and on that way: to the app there.
+            if dy * 3 >= -dx.abs() {
+                along += (to.abs() - most).max(0.0) / gain;
+            }
+            across = to.clamp(-most, most) - ox;
+        } else if !idle && now.saturating_sub(self.aside) < ASIDE_MS && across.abs() > along.abs() * 0.7 {
+            across *= gain;
+        }
+        let (x, y) = (from.0 + (ox + across) * px, from.1 + (oy + along) * py);
+        // No further than just past the ends: turning round answers at once.
+        let clamped = (x.clamp(x0 - edge * px, x1 + edge * px), y.clamp(highest.min(y1), y1 + edge * py));
         let off = |to: (f32, f32)| Some(((clamped.0 - to.0) / px, (clamped.1 - to.1) / py));
         self.off = off(from);
         // No item known: the first one takes a real movement.
@@ -101,7 +146,10 @@ impl Pointer {
         let best = (0..items.len()).min_by(|&a, &b| far(&items[a]).total_cmp(&far(&items[b]))).unwrap_or(0);
         if current != Some(best) {
             self.began_here = false;
-            self.off = off((items[best].x, items[best].y));
+            if current.is_some_and(wide) {
+                self.aside = now;
+            }
+            self.off = if wide(best) { Some(((clamped.0 - top.x) / px, (highest - top.y) / py)) } else { off((items[best].x, items[best].y)) };
             return Choice::Pick(best);
         }
         if self.began_here && (x, y) != clamped {
@@ -239,11 +287,22 @@ mod tests {
     }
 
     #[test]
-    fn small_movements_with_rests_change_nothing() {
+    fn it_stays_where_the_mouse_left_it() {
+        // Small movements with rests add up, and the same way back is the same app.
         let (mut p, mut cur) = (Pointer::default(), 4);
-        for i in 0..40 {
-            assert!(go(&mut p, &apps(), &mut cur, (12, -12), 2, 1000 + 400 * i).is_empty());
+        for i in 0..5 {
+            go(&mut p, &apps(), &mut cur, (12, 0), 1, 1000 + 400 * i);
         }
+        assert_eq!(cur, 5);
+        for i in 0..5 {
+            go(&mut p, &apps(), &mut cur, (-12, 0), 1, 9000 + 400 * i);
+        }
+        assert_eq!(cur, 4);
+        // A notch is a row wherever in the item it was.
+        go(&mut p, &apps(), &mut cur, (0, 25), 1, 20_000);
+        p.level();
+        go(&mut p, &apps(), &mut cur, (0, 60), 1, 20_016);
+        assert_eq!(cur, 7);
     }
 
     #[test]
@@ -270,25 +329,68 @@ mod tests {
     }
 
     #[test]
-    fn the_wide_button_is_reached_and_left_in_any_column() {
-        for column in 0..4 {
-            let (mut p, mut cur) = (Pointer::default(), 1 + column);
-            go(&mut p, &home(), &mut cur, (0, -20), 5, 1000);
-            assert_eq!(cur, 0, "up from column {column}");
-            // At once, and after a rest.
+    fn on_the_wide_button_the_pointer_stays_where_it_is() {
+        for column in 1..=4 {
             for from in [1100, 3000] {
-                cur = 0;
-                let mut q = Pointer { off: p.off, last_move: p.last_move, began_here: p.began_here };
-                go(&mut q, &home(), &mut cur, (0, 20), 6, from);
-                assert_eq!(cur, 1 + column, "down to column {column} from {from}");
+                let (mut p, mut cur) = (Pointer::default(), column);
+                go(&mut p, &home(), &mut cur, (0, -20), 5, 1000);
+                assert_eq!(cur, 0, "up from column {column}");
+                go(&mut p, &home(), &mut cur, (0, 18), 6, from);
+                assert_eq!(cur, column, "and down again, at {from}");
             }
         }
-        // From its middle, down and to a side: small movements, no key needed.
-        for (d, to) in [((-15, 15), 1), ((15, 15), 4)] {
-            let (mut p, mut cur) = (Pointer::default(), 0);
-            go(&mut p, &home(), &mut cur, d, 6, 1000);
-            assert_eq!(cur, to);
+        // Moved along on it, slowly, and after a rest too: as far as the mouse went.
+        let (mut p, mut cur) = (Pointer::default(), 4);
+        go(&mut p, &home(), &mut cur, (0, -20), 5, 1000);
+        go(&mut p, &home(), &mut cur, (-3, 0), 40, 3000);
+        assert_eq!(cur, 0);
+        go(&mut p, &home(), &mut cur, (0, 18), 6, 5000);
+        assert_eq!(cur, 2);
+    }
+
+    #[test]
+    fn far_up_on_the_wide_button_a_short_way_is_back() {
+        let (mut p, mut cur) = (Pointer::default(), 3);
+        go(&mut p, &home(), &mut cur, (0, -50), 10, 1000);
+        assert_eq!(cur, 0);
+        go(&mut p, &home(), &mut cur, (3, 20), 1, 3000);
+        assert_eq!(cur, 0, "a hand at rest stays on it");
+        go(&mut p, &home(), &mut cur, (3, 20), 4, 3016);
+        assert_eq!(cur, 3);
+    }
+
+    /// From the wide button, a movement of `d` every `ms`; the first app picked and the last.
+    fn leave(d: &[(i32, i32)], ms: u64) -> (usize, usize) {
+        let (mut p, mut cur, mut first) = (Pointer::default(), 2, 0);
+        go(&mut p, &home(), &mut cur, (0, -50), 6, 1000);
+        for (i, &d) in d.iter().enumerate() {
+            if let Choice::Pick(b) = p.step(&home(), Some(cur), d, 3000 + i as u64 * ms, 60) {
+                cur = b;
+                first = if first == 0 { b } else { first };
+            }
         }
+        (first, cur)
+    }
+
+    #[test]
+    fn from_the_wide_button_slow_is_the_app_below_and_fast_the_next_or_the_far_one() {
+        for (side, next, far) in [(-1, 1, 1), (1, 3, 4)] {
+            assert_eq!(leave(&[(3 * side, 8); 10], 40).0, 2, "slow");
+            assert_eq!(leave(&[(12 * side, 32); 3], 40), (next, next), "the same way, fast");
+            assert_eq!(leave(&[(40 * side, 4); 7], 40), (far, far), "nearly level");
+            assert_eq!(leave(&[(40 * side, 0); 7], 40), (far, far), "level");
+            // Down first, then aside.
+            assert_eq!(leave(&[(0, 35), (2 * side, 36), (15 * side, 6), (15 * side, 0)], 40).1, next, "round a corner");
+        }
+    }
+
+    #[test]
+    fn half_a_movement_on_the_wide_button_is_forgotten_after_a_rest() {
+        let (mut p, mut cur) = (Pointer::default(), 3);
+        go(&mut p, &home(), &mut cur, (0, -50), 6, 1000);
+        go(&mut p, &home(), &mut cur, (0, 20), 3, 3000);
+        assert_eq!(cur, 0);
+        assert_eq!(go(&mut p, &home(), &mut cur, (-20, 8), 12, 5000).last(), Some(&Choice::Pick(1)));
     }
 
     #[test]

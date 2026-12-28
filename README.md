@@ -10,7 +10,7 @@ Native keyboard and mouse controls for one console build of a game that PC hosts
 
 - **Keys and mouse go to the game's own actions**, not to a pretend controller. The prompts show your keys.
 - **Change keys while you play**, in a menu beside the game.
-- **The phone is a touchscreen:** the mouse is your finger. Tap, drag and scroll.
+- **The phone goes with the mouse:** what you move towards is picked at once. Click to open it, scroll from post to post.
 - **Radio:** hold `Q` and move the mouse. **Characters:** hold left `Alt` and flick the mouse.
 - **Steer with the mouse** in any vehicle.
 - **Minigames made for the mouse:** gym, pool, mini golf, fishing, lock picking and more.
@@ -154,14 +154,15 @@ Hold `Q`, in a vehicle or on foot with headphones on, and keep it held.
 | | |
 |---|---|
 | Middle mouse | Takes the phone out |
-| Move the mouse | Moves the dot, your finger. What it is on is selected |
-| Left click | Tap |
-| Hold left and move | Drag the page, or swipe between pictures |
-| Wheel | Scroll |
-| Right click | Back; on the home screen it closes the phone. Also hangs up |
+| Move the mouse | An unseen pointer, what it is nearest to lights up |
+| Move it to the top or bottom edge | Scrolls that way |
+| Left click (or `Enter`) | Open |
+| Wheel | Scrolls, big posts one at a time |
+| Right click, or the mouse's back button (or `Backspace`) | Back; on the home screen it closes the phone. Also hangs up |
+| The mouse's forward button | On the home screen: opens the last app again |
 | Hold middle and move | Look around |
 
-"Phone by mouse" in the menu has two other ways. **Glide**: no dot, the mouse goes from item to item. **Trackball**: hold the
+"Phone by mouse" in the menu has two other ways. **Touch**: the mouse is your finger, shown as a dot. Tap, drag and scroll. **Trackball**: hold the
 middle button and move to step through the items. The dot's speed, color and opacity are there too.
 
 In the phone's camera and photo mode the mouse turns the camera, the wheel zooms and left / right arrow change the filter.

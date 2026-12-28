@@ -2,6 +2,23 @@
 
 Each version's section is the text of its release page.
 
+## 2.0.4
+
+- **The phone has no dot any more.** The mouse is a pointer you don't see, as free as the one on your desktop: what it
+  is nearest to lights up, on the home screen and in the apps. At the very top or bottom a page scrolls that way. In the apps
+  with big posts a move down or up is the next one.
+  Updating from 2.0? Your setting stays, so pick **Glide** under "Phone by mouse" in the menu. The dot is still there, as
+  **Touch**.
+- **Your mouse's back and forward buttons work on the phone.** Back is the same as a right click, and so is
+  `Backspace`. Forward, on the home screen, opens the app you were last in again (with Glide).
+- **On the phone, the wheel scrolls as on a web page:** at once and smoothly, and far when you turn it quickly. Big posts,
+  one under the other, stop at the next one instead of somewhere between two. On the home screen a notch is a row of apps. The camera
+  no longer moves with the wheel in the apps.
+- **With Touch, the dot goes further when you move the mouse quickly**; moved slowly it is as exact as before. "Phone step
+  distance" in the menu still sets its speed.
+
+To update, close the game and replace `native_input.dll`; your keys stay.
+
 ## 2.0.3
 
 - **The top of a long list in the wardrobe no longer goes missing.** When it opened further down, scrolling up with the wheel

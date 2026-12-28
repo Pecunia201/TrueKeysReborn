@@ -19,6 +19,11 @@ use super::*;
 
 /// What the player's mouse counts for one step move the finger by, about a row of the phone's lists.
 const STEP_UNITS: f32 = 128.0;
+/// The finger goes this many times as far as that: with the mouse moved slowly (or its button down), and quickly; from and to which speed
+/// (mouse counts in a ms), taken over about this long.
+const GAIN: [f32; 2] = [1.0, 1.6];
+const GAIN_PACE: [f32; 2] = [0.8, 4.0];
+const PACE_US: f32 = 25_000.0;
 /// A step's press and the gap after it take this long.
 const STEP_GAP_US: u64 = 100_000;
 /// With no move of the selection after this long, there is nothing that way.
@@ -42,8 +47,9 @@ const CONTENT: u32 = 0x200;
 const ALL: u32 = 0xffff_ff7f;
 /// All but what has the title lay the page out again.
 const LOOKS: u32 = ALL & !6;
-/// When an item just selected is painted again, after it was.
-const AGAIN_US: [u64; 4] = [0, 60_000, 200_000, 450_000];
+/// When an item just selected is painted again, after it was. A row's highlight takes two of the title's frames to be
+/// drawn and starts over with each: seldom, so that it is seen at once.
+const AGAIN_US: [u64; 2] = [0, 450_000];
 /// In a widget's flags (`+0x148`): it has nothing of its own to draw. The title sets it for empty layers, gives
 /// them nothing to draw on and drops what [`INVALIDATE`] asks; it clears it like this for those that do draw.
 const DRAWS_NOTHING: u32 = 1;
@@ -137,6 +143,34 @@ const SHIFT_WAIT_US: u64 = 250_000;
 /// A notch of the wheel scrolls this far (the phone's units), a row of the lists, most of it in this time.
 const NOTCH: f32 = 128.0;
 const GLIDE_US: f32 = 70_000.0;
+/// In a list of posts (as wide as what they scroll in, this much of its height) a turn of the wheel goes to the next
+/// one, more gently; the rest of the same turn is not one more.
+const POST_WIDE: f32 = 0.9;
+const POST_HIGH: [f32; 2] = [0.25, 1.05];
+const POST_GLIDE_US: f32 = 95_000.0;
+const POST_AGAIN_US: u64 = 200_000;
+/// With the pointer unseen ([`set_unseen`]): a notch is this much of what shows, one this soon after another so many
+/// times that.
+const PAGE: f32 = 0.25;
+const QUICK_US: u64 = 70_000;
+const QUICK: f32 = 2.0;
+/// This near the top or bottom of what scrolls (a share of its height) it scrolls that way, so fast from where that
+/// begins to the very edge (the phone's units in a second).
+const EDGE: f32 = 0.03;
+/// Once it was there this long: not for one that only shot past what it was to go to.
+const EDGE_WAIT_US: u64 = 150_000;
+/// Gaps between items so wide (the phone's units) are gone over ([`over_gap`]) once the pointer is so far in them, if it
+/// moved this shortly before.
+const GAP: [f32; 2] = [24.0, 180.0];
+const GAP_IN: f32 = 6.0;
+const MOVED_US: u64 = 60_000;
+/// What the unseen pointer is nearest to is looked at again this often, so that something always is selected.
+const NEAREST_US: u64 = 150_000;
+const EDGE_SPEED: [f32; 2] = [200.0, 1700.0];
+/// What scrolls there is looked for this often.
+const EDGE_LOOK_US: u64 = 250_000;
+/// After the wheel, the mouse has to move this far (counts) for that: it may turn against the edge.
+const EDGE_AGAIN: f32 = 40.0;
 /// Pressed and moved further than this (the app's units), the finger drags and does not tap; where nothing
 /// scrolls it still taps up to the second.
 const DRAG: f32 = 20.0;
@@ -341,6 +375,18 @@ struct State {
     arrows: i32,
     /// What is being scrolled, how far it still goes (x, y), and when it last went.
     roll: Option<(u64, [f32; 2], u64)>,
+    /// The scroller whose posts the wheel last went on in, which way (down positive), and when.
+    post: Option<(u64, f32, u64)>,
+    /// When the wheel was last turned, and how far the mouse moved since.
+    wheeled: (u64, f32),
+    /// What scrolls as the unseen pointer is at its edge, whether posts, when it was looked for and last went.
+    edge: Option<(u64, bool, u64, u64)>,
+    /// The mouse last moved down, not up.
+    down: bool,
+    /// Since when it is at an edge; 0: it is not.
+    edge_since: u64,
+    /// How fast the mouse moves (counts in a ms), and when that was looked at.
+    pace: (f32, u64),
     press: Option<Press>,
     fling: Option<Scroll>,
     /// A tap under way: since when, and whether what is under it is selected.
@@ -381,6 +427,12 @@ static STATE: Mutex<State> = Mutex::new(State {
     wheel: 0,
     arrows: 0,
     roll: None,
+    post: None,
+    wheeled: (0, f32::INFINITY),
+    edge: None,
+    down: true,
+    edge_since: 0,
+    pace: (0.0, 0),
     press: None,
     fling: None,
     tap: None,
@@ -405,9 +457,9 @@ fn state() -> std::sync::MutexGuard<'static, State> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
     /// A finger on the screen, shown as a dot.
-    #[default]
     Touch,
-    /// It goes from item to item, with nothing drawn (native-mod's `reborn`).
+    /// From app to app on the home screen (native-mod's `reborn`), in the apps the same finger with nothing drawn.
+    #[default]
     Glide,
     /// The arrows, while the phone's mouse key is held.
     Trackball,
@@ -431,6 +483,29 @@ static GLIDE: AtomicBool = AtomicBool::new(false);
 pub fn set_mode(mode: Mode) {
     GLIDE.store(mode == Mode::Glide && !crate::standalone::phone_only(), Ordering::Relaxed);
     set_touch(mode == Mode::Touch);
+}
+
+/// The finger is there with nothing drawn: a page of an app shows, and the mouse [`glides`].
+static UNSEEN: AtomicBool = AtomicBool::new(false);
+pub fn set_unseen(on: bool) {
+    let on = on && glides();
+    if UNSEEN.swap(on, Ordering::Relaxed) == on {
+        return;
+    }
+    let mut st = state();
+    (st.finger, st.tap, st.hover, st.used) = (None, None, false, false);
+    (st.press, st.fling, st.roll, st.wheel, st.edge) = (None, None, None, 0, None);
+}
+fn unseen() -> bool {
+    UNSEEN.load(Ordering::Relaxed) && glides()
+}
+
+/// The selection went another way than by the mouse: unseen, the finger goes on from there.
+pub fn resume() {
+    if unseen() {
+        let mut st = state();
+        (st.used, st.hover, st.edge) = (false, false, None);
+    }
 }
 
 pub fn glides() -> bool {
@@ -460,23 +535,35 @@ pub fn cursor() -> bool {
         && state().view.is_some_and(|v| v.layer != 0 && now_us().saturating_sub(v.at) < VIEW_LASTS_US)
 }
 
-/// The finger is put down: let go where it is, it taps; moved, it drags ([`steer`]).
-pub fn press() {
+/// The finger is put down: let go where it is, it taps; moved, it drags ([`steer`]). `false`: it is where the
+/// selection is, unseen and not moved yet, and that is meant.
+pub fn press() -> bool {
+    let unseen = unseen();
     let mut st = state();
-    let Some(finger) = st.finger else { return };
+    let Some(finger) = st.finger else { return !unseen };
+    if unseen && !st.used {
+        return false;
+    }
     if !std::mem::replace(&mut st.used, true) {
         // Nobody taps with a dot not seen yet.
-        return;
+        return true;
     }
     st.pressed_at = Some(now_us());
     let stopped = st.fling.take().is_some_and(|f| stops(f.speed));
     (st.wheel, st.roll) = (0, None);
     st.press = Some(Press { from: finger.at, far: 0.0, stopped, drag: Drag::Unknown });
+    true
 }
 
 /// What glides this fast the finger only stops.
 fn stops([x, y]: [f32; 2]) -> bool {
     x.hypot(y) > STOPS
+}
+
+/// So far (the app's units) the finger may move while it is down and still taps: unseen, a click with a mouse that
+/// moved a bit is a click.
+fn drags_from() -> f32 {
+    if unseen() { SLIP } else { DRAG }
 }
 
 /// The finger is let go.
@@ -491,7 +578,15 @@ fn let_go(st: &mut State, now: u64) {
             st.hover = true;
         }
         Drag::Swiped => st.hover = true,
-        _ if !press.stopped && press.far < SLIP => tap(st, now),
+        _ if !press.stopped && press.far < SLIP => {
+            // What it was put down on is meant.
+            if unseen()
+                && let Some(f) = &mut st.finger
+            {
+                f.at = press.from;
+            }
+            tap(st, now);
+        }
         _ => st.hover = true,
     }
 }
@@ -509,7 +604,11 @@ fn tap(st: &mut State, now: u64) {
 pub fn wheel(notches: i32) {
     let mut st = state();
     st.used = true;
-    st.wheel = (st.wheel + notches).clamp(-10, 10);
+    let rested = now_us().saturating_sub(st.wheeled.0);
+    st.edge_since = 0;
+    let quick = unseen() && rested < QUICK_US;
+    st.wheel = (st.wheel + if quick { notches * QUICK as i32 } else { notches }).clamp(-10, 10);
+    (st.wheeled, st.edge) = ((now_us(), 0.0), None);
 }
 
 /// The notches for the arrows up and down: nothing scrolls where the finger is.
@@ -531,7 +630,7 @@ pub fn tapped() -> bool {
 }
 
 pub fn touch() -> bool {
-    TOUCH.load(Ordering::Relaxed)
+    TOUCH.load(Ordering::Relaxed) || unseen()
 }
 
 /// A copy of title memory, or `None` (freed, not there): the probe looks at
@@ -717,7 +816,13 @@ pub fn steer((dx, dy): (i32, i32), per_step: i32, pressed: bool) -> Option<[i32;
     let moves = st.moves;
     let view = st.view.filter(|v| now.saturating_sub(v.at) < VIEW_LASTS_US)?;
     let mut finger = st.finger.unwrap_or(Finger { at: view.middle(), held: true, moves, step: None, blocked: None, steps: 0, moved_at: 0 });
-    let scale = STEP_UNITS / per_step.max(1) as f32;
+    if unseen() && !st.used {
+        finger.at = view.centre;
+    }
+    st.wheeled.1 += (dx as f32).hypot(dy as f32);
+    let us = now.saturating_sub(st.pace.1).clamp(1_000, 100_000);
+    st.pace = (pace(st.pace.0, (dx as f32).hypot(dy as f32), us), now);
+    let scale = STEP_UNITS / per_step.max(1) as f32 * if pressed { GAIN[0] } else { gain(st.pace.0) };
     finger.at = [
         (finger.at[0] + dx as f32 * scale).clamp(0.0, view.canvas[0]),
         (finger.at[1] + dy as f32 * scale).clamp(0.0, view.canvas[1]),
@@ -726,9 +831,16 @@ pub fn steer((dx, dy): (i32, i32), per_step: i32, pressed: bool) -> Option<[i32;
     if (dx, dy) != (0, 0) {
         (finger.steps, finger.moved_at) = (0, now);
         st.used = true;
-        if !st.hover {
+        if dy != 0 {
+            st.down = dy > 0;
+        }
+        // Down unseen, it stays on what it was put on.
+        if !(unseen() && st.press.is_some()) {
             st.hover = true;
         }
+    }
+    if unseen() && st.used && st.press.is_none() && now.saturating_sub(st.pointed) >= NEAREST_US {
+        st.hover = true;
     }
     if let Some(press) = &mut st.press {
         press.far = press.far.max((finger.at[0] - press.from[0]).hypot(finger.at[1] - press.from[1]));
@@ -973,13 +1085,14 @@ struct Over {
 
 impl Over {
     /// Whether `below` is out of reach now. `covers`: of `above`, if it is there, whether it is on it.
-    fn hides(&mut self, covers: Option<bool>, now: u64) -> bool {
+    /// `beside`: both are parts of one page that scrolls (two headings with messages), and none opens over the other.
+    fn hides(&mut self, covers: Option<bool>, beside: bool, now: u64) -> bool {
         match covers {
             Some(true) => {
                 self.covered = now;
                 true
             }
-            Some(false) => now.saturating_sub(self.opened) < OPENING_US,
+            Some(false) => !beside && now.saturating_sub(self.opened) < OPENING_US,
             None => self.covered != 0 && now.saturating_sub(self.covered) < GONE_US,
         }
     }
@@ -1040,16 +1153,27 @@ unsafe fn covered(base: usize, lists: &[(u64, u64)]) -> Vec<u64> {
     let now = now_us();
     let mut over = state().over.clone();
     let mut found = Vec::new();
+    // Each list is looked through once, however often one was opened over it: they add up while the phone is out.
+    let mut known: Vec<(u64, Vec<(u64, [f32; 4])>)> = Vec::new();
     for o in &mut over {
         let list = |c: u64| lists.iter().find(|l| l.0 == c).map(|l| l.1);
         let Some(b) = list(o.below) else { continue };
-        // SAFETY: the caller's.
-        let places = |w: u64, not: u64| -> Vec<[f32; 4]> {
-            let items = unsafe { items(base, w) }.into_iter().filter(|&i| !inside(i, not));
-            items.filter_map(|i| unsafe { widget_bounds(base, i) }).collect()
-        };
-        let covers = list(o.above).map(|a| covers(&places(a, b), &places(b, 0)));
-        if o.hides(covers, now) && !found.contains(&o.below) {
+        let covers = list(o.above).map(|a| {
+            for w in [a, b] {
+                if !known.iter().any(|k| k.0 == w) {
+                    // SAFETY: the caller's.
+                    let all = unsafe { items(base, w).into_iter().filter_map(|i| widget_bounds(base, i).map(|p| (i, p))).collect() };
+                    known.push((w, all));
+                }
+            }
+            let of = |w: u64| known.iter().find(|k| k.0 == w).map_or(&[][..], |k| &k.1[..]);
+            let below: Vec<[f32; 4]> = of(b).iter().map(|i| i.1).collect();
+            // Only what lies on something of it is asked for where it is from.
+            of(a).iter().any(|&(i, p)| covers(&[p], &below) && !inside(i, b))
+        });
+        let page = scroller_of(base, b);
+        let beside = page.is_some() && list(o.above).is_some_and(|a| scroller_of(base, a) == page);
+        if o.hides(covers, beside, now) && !found.contains(&o.below) {
             found.push(o.below);
         }
     }
@@ -1061,7 +1185,7 @@ unsafe fn covered(base: usize, lists: &[(u64, u64)]) -> Vec<u64> {
     found
 }
 
-/// The item `w` just selected is painted again, a few times: the title shows the highlight in a comment's row each
+/// The item `w` just selected is painted again, twice: the title shows the highlight in a comment's row each
 /// time it is selected, but it is seen only the first time.
 fn again(base: usize, screens: u64, w: u64, now: u64) {
     static LAST: Mutex<(u64, u64, usize)> = Mutex::new((0, 0, 0));
@@ -1087,6 +1211,21 @@ fn again(base: usize, screens: u64, w: u64, now: u64) {
             invalidate(c, LOOKS);
         }
     }
+}
+
+/// Where the pointer `at` goes on, in a gap between two of `places` one over the other that is wider than those between
+/// the items of a list: at the other side of it, the way it moves (`down` or up).
+fn over_gap([x, y]: [f32; 2], places: &[[f32; 4]], down: bool) -> Option<f32> {
+    let there = || places.iter().filter(|p| p[2] > 1.0 && p[3] > 1.0 && x >= p[0] && x <= p[0] + p[2]);
+    if there().any(|p| y >= p[1] && y <= p[1] + p[3]) {
+        return None;
+    }
+    let over = there().map(|p| p[1] + p[3]).filter(|&b| b < y).max_by(f32::total_cmp)?;
+    let under = there().map(|p| p[1]).filter(|&t| t > y).min_by(f32::total_cmp)?;
+    if !(GAP[0]..=GAP[1]).contains(&(under - over)) {
+        return None;
+    }
+    if down { (y - over > GAP_IN).then_some(under + 1.0) } else { (under - y > GAP_IN).then_some(over - 1.0) }
 }
 
 /// How far `at` is from `place`, 0 in it.
@@ -1260,17 +1399,41 @@ fn point(base: usize, screens: u64) {
     // SAFETY: lists shown now, on the thread of their screens, before their update.
     let found: Vec<(u64, bool, Vec<u64>)> = lists
         .into_iter()
-        .map(|(n, list)| unsafe { (n, in_view(base, list, at), items(base, list)) })
+        .map(|(n, list)| unsafe { (n, unseen() || in_view(base, list, at), items(base, list)) })
         .collect();
     for &(controller, in_view, ref items) in &found {
+        // Unseen, the nearest there is, also from beside or over the page: something always is selected.
+        // SAFETY: as above.
+        let (at, off, near) = match items.first() {
+            Some(&w) if unseen() => {
+                let to = unsafe { into_view(base, w, at) };
+                (to, (to[0] - at[0]).hypot(to[1] - at[1]), f32::INFINITY)
+            }
+            _ => (at, 0.0, NEAR),
+        };
         for &w in items.iter().filter(|w| !refused.contains(w)) {
             // Folded away, it has no size. SAFETY: as above, one of its items.
             let Some(place) = (unsafe { widget_bounds(base, w) }).filter(|p| p[2] > 1.0 && p[3] > 1.0) else { continue };
             count += 1;
-            let (far, area) = (beside(at, place), place[2] * place[3]);
-            if in_view && far <= NEAR && best.is_none_or(|b| (far, area) < (b.0, b.1)) {
+            let (far, area) = (beside(at, place) + off, place[2] * place[3]);
+            if in_view && far <= near && best.is_none_or(|b| (far, area) < (b.0, b.1)) {
                 best = Some((far, area, controller, w, place));
             }
+        }
+    }
+    if unseen() && state().wheeled.1 >= EDGE_AGAIN && now.saturating_sub(finger.moved_at) < MOVED_US {
+        // A heading between two items is no further than one item from the next.
+        let places: Vec<[f32; 4]> = found.iter().flat_map(|f| f.2.iter()).filter_map(|&w| unsafe { widget_bounds(base, w) }).collect();
+        let mut st = state();
+        let down = st.down;
+        if let Some(f) = &mut st.finger
+            && let Some(y) = over_gap(at, &places, down)
+        {
+            f.at[1] = view.in_app([at[0], y])[1];
+            // From there it is looked at again.
+            st.pointed = 0;
+            st.hover = true;
+            return;
         }
     }
     let Some((.., controller, item, place)) = best else {
@@ -1284,7 +1447,8 @@ fn point(base: usize, screens: u64) {
         } else {
             (st.hover, st.lead, st.empty) = (false, false, None);
         }
-        if over && let Some(tap) = &mut st.tap {
+        // Unseen, what is lit is meant.
+        if (over || unseen()) && let Some(tap) = &mut st.tap {
             tap.1 = true;
         }
         return;
@@ -1355,6 +1519,21 @@ fn scrolls(base: usize, w: u64) -> bool {
     class(base, w).is_some() && u64_at(u64_at(w) + SCROLL_BY_SLOT) == (base + SCROLL_BY) as u64
 }
 
+/// What `w` scrolls in, or itself.
+fn scroller_of(base: usize, mut w: u64) -> Option<u64> {
+    for _ in 0..32 {
+        if scrolls(base, w) {
+            return Some(w);
+        }
+        let parent = u64_at(w + 0x70);
+        if parent == w || class(base, parent).is_none() {
+            break;
+        }
+        w = parent;
+    }
+    None
+}
+
 fn in_scroller(base: usize, mut w: u64) -> bool {
     for _ in 0..32 {
         let parent = u64_at(w + 0x70);
@@ -1423,6 +1602,32 @@ unsafe fn in_view(base: usize, mut w: u64, at: [f32; 2]) -> bool {
         }
     }
     true
+}
+
+/// The place nearest to `at` in all that `w` scrolls in.
+///
+/// # Safety
+/// As [`items`].
+unsafe fn into_view(base: usize, mut w: u64, mut at: [f32; 2]) -> [f32; 2] {
+    for _ in 0..32 {
+        let parent = u64_at(w + 0x70);
+        if parent == w || class(base, parent).is_none() {
+            break;
+        }
+        w = parent;
+        // SAFETY: the caller's, for what it is in too.
+        if scrolls(base, w)
+            && let Some(b) = unsafe { widget_bounds(base, w) }
+        {
+            at = nearest_in(at, b);
+        }
+    }
+    at
+}
+
+fn nearest_in([x, y]: [f32; 2], [px, py, w, h]: [f32; 4]) -> [f32; 2] {
+    // Just inside: at the very edge it would be as near to what is scrolled out.
+    [x.max(px + 1.0).min(px + w.max(2.0) - 1.0), y.max(py + 1.0).min(py + h.max(2.0) - 1.0)]
 }
 
 /// How many items on the widgets of a long list move, for what is in view to be amid them: the items `first` to
@@ -1755,12 +1960,38 @@ fn drag(base: usize, view: &View, finger: [f32; 2], focus: &[(u64, u64)], press:
     }
 }
 
-/// How far to scroll now of what is `left`, `us` after the last time.
-fn glide(left: f32, us: u64) -> f32 {
+/// The mouse's speed after `counts` more in `us`.
+fn pace(was: f32, counts: f32, us: u64) -> f32 {
+    let us = us as f32;
+    was + (counts * 1000.0 / us - was) * (1.0 - (-us / PACE_US).exp())
+}
+
+/// How much further the finger goes at that speed: exact when slow, across the phone in one move when quick.
+fn gain(pace: f32) -> f32 {
+    let t = ((pace - GAIN_PACE[0]) / (GAIN_PACE[1] - GAIN_PACE[0])).clamp(0.0, 1.0);
+    GAIN[0] + (GAIN[1] - GAIN[0]) * t * t * (3.0 - 2.0 * t)
+}
+
+/// `items` in what scrolls in `view` are posts: big ones, one under the other.
+fn are_posts(items: &[[f32; 4]], view: [f32; 4]) -> bool {
+    let post = |p: &&[f32; 4]| p[2] >= POST_WIDE * view[2] && (POST_HIGH[0] * view[3]..=POST_HIGH[1] * view[3]).contains(&p[3]);
+    let posts = items.iter().filter(post).count();
+    posts >= 2 && posts * 2 > items.len()
+}
+
+/// How far to scroll for the next of `posts` that way to be in the middle of the `view`, with `left` still to go.
+fn next_post(posts: &[[f32; 4]], view: [f32; 4], left: f32, down: bool) -> Option<f32> {
+    let all = posts.iter().filter(|p| p[2] >= POST_WIDE * view[2] && p[3] >= POST_HIGH[0] * view[3]);
+    let far = all.map(|p| centre(*p)[1] - centre(view)[1]);
+    if down { far.filter(|d| *d > left + 8.0).min_by(f32::total_cmp) } else { far.filter(|d| *d < left - 8.0).max_by(f32::total_cmp) }
+}
+
+/// How far to scroll now of what is `left`, `us` after the last time, most of it in `most`.
+fn glide(left: f32, us: u64, most: f32) -> f32 {
     if left.abs() <= 2.0 {
         return left;
     }
-    let step = left * (1.0 - (-(us as f32) / GLIDE_US).exp());
+    let step = left * (1.0 - (-(us as f32) / most).exp());
     step.abs().max(1.0).copysign(left)
 }
 
@@ -1797,8 +2028,13 @@ fn roll(base: usize, screens: u64) {
     let now = now_us();
     let (view, finger, focus, notches, rolling) = {
         let mut st = state();
-        let press = st.press.filter(|p| p.far > DRAG && !matches!(p.drag, Drag::Nothing | Drag::Swiped));
+        let press = st.press.filter(|p| p.far > drags_from() && !matches!(p.drag, Drag::Nothing | Drag::Swiped));
         if st.wheel == 0 && st.roll.is_none() && press.is_none() && st.fling.is_none() {
+            let rests = st.used && st.press.is_none() && st.tap.is_none() && st.wheeled.1 >= EDGE_AGAIN;
+            drop(st);
+            if rests && unseen() {
+                edge(base, screens, now);
+            }
             return;
         }
         let (Some(view), Some(finger)) = (st.view, st.finger) else { return };
@@ -1856,17 +2092,42 @@ fn roll(base: usize, screens: u64) {
             }
             return;
         };
-        let by = way.map(|v| v * NOTCH * -notches as f32);
-        rolling = Some(match rolling {
-            // Turned back, the rest of the old way is dropped.
-            Some((old, left, when)) if old == w && left[0] * by[0] + left[1] * by[1] > 0.0 => {
-                (w, [left[0] + by[0], left[1] + by[1]], when)
+        // SAFETY: as above.
+        let (seen, places) = unsafe {
+            let within = lists.iter().filter(|l| l.1 == w || inside(l.1, w)).flat_map(|l| items(base, l.1));
+            (widget_bounds(base, w), within.filter_map(|i| widget_bounds(base, i)).collect::<Vec<_>>())
+        };
+        let notch = if unseen() { seen.map_or(NOTCH, |s| s[3] * PAGE) } else { NOTCH };
+        let by = way.map(|v| v * notch * -notches as f32);
+        let left = rolling.filter(|r| r.0 == w).map_or(0.0, |r| r.1[1]);
+        let posts = seen.filter(|&seen| way[1] != 0.0 && are_posts(&places, seen));
+        {
+            static TOLD: AtomicU64 = AtomicU64::new(0);
+            if TOLD.swap(w, Ordering::Relaxed) != w {
+                tracing::info!(posts = posts.is_some(), ?seen, items = ?places.iter().take(4).collect::<Vec<_>>(), "phone: the wheel scrolls a list");
             }
-            _ => (w, by, now.saturating_sub(16_000)),
-        });
+        }
+        let next = posts.and_then(|seen| next_post(&places, seen, left, notches < 0));
+        let last = std::mem::take(&mut state().post).filter(|p| p.0 == w && p.1 * by[1] > 0.0);
+        if !unseen() && last.is_some_and(|p| now.saturating_sub(p.2) < POST_AGAIN_US) {
+            // Still the turn that went there.
+            state().post = last;
+        } else if let Some(far) = next {
+            state().post = Some((w, by[1], now));
+            rolling = Some((w, [0.0, far], now.saturating_sub(16_000)));
+        } else {
+            rolling = Some(match rolling {
+                // Turned back, the rest of the old way is dropped.
+                Some((old, left, when)) if old == w && left[0] * by[0] + left[1] * by[1] > 0.0 => {
+                    (w, [left[0] + by[0], left[1] + by[1]], when)
+                }
+                _ => (w, by, now.saturating_sub(16_000)),
+            });
+        }
     }
+    let most = if state().post.is_some_and(|p| rolling.is_some_and(|r| r.0 == p.0)) { POST_GLIDE_US } else { GLIDE_US };
     let next = rolling.and_then(|(w, left, when)| {
-        let step = left.map(|l| glide(l, now.saturating_sub(when)));
+        let step = left.map(|l| glide(l, now.saturating_sub(when), most));
         // SAFETY: it scrolls and is shown now, on the thread of its screens, before their update.
         let went = unsafe { scroll(base, w, step) }?;
         let left = [left[0] - step[0], left[1] - step[1]];
@@ -1876,6 +2137,90 @@ fn roll(base: usize, screens: u64) {
     st.roll = next;
     // Something else is under the finger.
     st.hover = true;
+}
+
+/// How fast to scroll (the phone's units in a second, down positive) with the unseen finger at the height `y` of what
+/// scrolls in `view`: not at all but near its top and bottom, and beyond.
+fn edge_speed(y: f32, view: [f32; 4]) -> f32 {
+    let zone = view[3] * EDGE;
+    let deep = |by: f32| (by / zone).clamp(0.0, 1.0);
+    let (up, down) = (deep(view[1] + zone - y), deep(y - (view[1] + view[3] - zone)));
+    let t = up.max(down);
+    if t == 0.0 {
+        return 0.0;
+    }
+    (EDGE_SPEED[0] + (EDGE_SPEED[1] - EDGE_SPEED[0]) * t * t).copysign(down - up)
+}
+
+/// [`roll`]'s part for the unseen finger at rest: at the top or bottom of what scrolls it scrolls on that way.
+fn edge(base: usize, screens: u64, now: u64) {
+    let (view, finger, focus, last) = {
+        let st = state();
+        let (Some(view), Some(finger)) = (st.view, st.finger) else { return };
+        (view, finger, st.focus.clone(), st.edge)
+    };
+    let at = view.on_screen(finger.at);
+    // In the middle there is nothing to look for.
+    if edge_speed(at[1], [0.0, 0.0, view.screen[0], view.screen[1]]) == 0.0 && (at[1] / view.screen[1] - 0.5).abs() < 0.3 {
+        let mut st = state();
+        (st.edge, st.edge_since) = (None, 0);
+        return;
+    }
+    if now.saturating_sub(view.at) > VIEW_LASTS_US || !on_screens(screens, view.widget) {
+        return;
+    }
+    let there = |w: u64| scrolls(base, w) && shown(base, w) && top(base, w) == view.root;
+    let known = last.filter(|l| there(l.0) && now.saturating_sub(l.2) < EDGE_LOOK_US);
+    let (w, posts, looked, went) = match known {
+        Some(l) => l,
+        None => {
+            // The page is found from its inside: over it there may be a heading.
+            let inner = [at[0], at[1].clamp(view.screen[1] * 0.15, view.screen[1] * 0.85)];
+            // SAFETY: the phone's widgets shown now, on the thread of their screens, before their update.
+            let found = unsafe {
+                let (lists, found) = scroller_there(base, view.root, inner, &focus, Some(false), f32::INFINITY);
+                found.map(|(w, _)| {
+                    let place = |i: u64| widget_bounds(base, i);
+                    let (within, others): (Vec<(u64, u64)>, Vec<(u64, u64)>) = lists.iter().copied().partition(|l| l.1 == w || inside(l.1, w));
+                    // On something beside the page (tabs at its foot) that is meant.
+                    let beside_it = others.iter().flat_map(|l| items(base, l.1)).filter_map(place).any(|p: [f32; 4]| beside(at, p) == 0.0);
+                    let places: Vec<_> = within.iter().flat_map(|l| items(base, l.1)).filter_map(place).collect();
+                    (w, beside_it, place(w).is_some_and(|seen| are_posts(&places, seen)))
+                })
+            };
+            // A long list's widgets may just be moving on.
+            let Some((w, false, posts)) = found else {
+                state().edge = last.filter(|l| moving_on(l.0) && there(l.0));
+                return;
+            };
+            (w, posts, now, last.filter(|l| l.0 == w).map_or(now, |l| l.3))
+        }
+    };
+    // SAFETY: it scrolls and is shown now, on the thread of its screens, before their update.
+    let Some(seen) = (unsafe { widget_bounds(base, w) }) else { return };
+    let speed = edge_speed(at[1], seen);
+    let mut st = state();
+    if speed == 0.0 {
+        st.edge_since = 0;
+    } else if st.edge_since == 0 {
+        st.edge_since = now;
+    }
+    if speed == 0.0 || now.saturating_sub(st.edge_since) < EDGE_WAIT_US {
+        st.edge = Some((w, posts, looked, now));
+        return;
+    }
+    if posts {
+        // They go one by one, by the title's arrows and the wheel.
+        st.edge = Some((w, posts, looked, now));
+        return;
+    }
+    st.edge = Some((w, posts, looked, now));
+    drop(st);
+    let step = speed * now.saturating_sub(went).min(50_000) as f32 / 1e6;
+    // SAFETY: as above.
+    if step != 0.0 && unsafe { scroll(base, w, [0.0, step]) } == Some(true) {
+        state().hover = true;
+    }
 }
 
 /// There may be more to see that way (`down` or up): not all of `places` is on a screen this `high`, and the
@@ -1930,7 +2275,7 @@ fn pulse(age: u64) -> f32 {
 /// The dot as it should be drawn now.
 fn dot(st: &State, now: u64) -> Option<Dot> {
     let (view, finger) = (st.view?, st.finger?);
-    if !st.used || !touch() || !OUT.load(Ordering::Relaxed) {
+    if !st.used || !TOUCH.load(Ordering::Relaxed) || !OUT.load(Ordering::Relaxed) {
         return None;
     }
     let scale = [view.screen[0] / view.canvas[0], view.screen[1] / view.canvas[1]];
@@ -2005,7 +2350,7 @@ pub fn set_out(out: bool) {
     let mut st = state();
     // Opening it selected something before this was known.
     (st.finger, st.view, st.drawn, st.pressed_at) = (None, None, None, None);
-    st.used = false;
+    (st.used, st.post) = (false, None);
     (st.hover, st.tap, st.asked, st.lead, st.empty) = (false, None, None, false, None);
     (st.wheel, st.arrows, st.roll, st.press, st.fling) = (0, 0, None, None, None);
     st.refused.clear();
@@ -2212,7 +2557,7 @@ pub(super) unsafe fn install(base: usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::{CONTROLLER, FLING, GONE_US, NEAR, NOTCH, OPENING_US, Over, Scroll, View, anew, beside, centre, glide, selected, shift, stops, way, which_way};
+    use super::{CONTROLLER, EDGE_SPEED, FLING, GONE_US, NEAR, NOTCH, OPENING_US, Over, Scroll, View, anew, beside, centre, edge_speed, glide, nearest_in, over_gap, selected, shift, stops, way, which_way};
 
     const LIST: [[f32; 4]; 3] = [[24.0, 211.0, 784.0, 176.0], [24.0, 83.0, 784.0, 176.0], [24.0, 339.0, 784.0, 176.0]];
 
@@ -2283,12 +2628,73 @@ mod tests {
         for (way, us) in [(1.0, 28_000), (-1.0, 8_000), (1.0, 100_000)] {
             let (mut left, mut gone, mut times) = (NOTCH * way, 0.0, 0);
             while left != 0.0 {
-                let step = glide(left, us);
+                let step = glide(left, us, super::GLIDE_US);
                 assert!(step * way > 0.0 && step.abs() <= left.abs());
                 (left, gone, times) = (left - step, gone + step, times + 1);
             }
             assert!((gone - NOTCH * way).abs() < 0.01 && times * us < 600_000, "{gone} in {times}");
         }
+    }
+
+    #[test]
+    fn the_wheel_goes_from_post_to_post() {
+        use super::{are_posts, next_post};
+        let view = [0.0, 100.0, 512.0, 900.0]; // its middle: 550
+        let feed: Vec<[f32; 4]> = (0..4).map(|i| [0.0, 200.0 + 720.0 * i as f32, 512.0, 700.0]).collect();
+        assert!(are_posts(&feed, view));
+        assert_eq!(next_post(&feed, view, 0.0, true), Some(720.0));
+        assert_eq!(next_post(&feed, view, 0.0, false), None, "the first: on to the page's top as ever");
+        // Left between two, it comes to rest on one either way.
+        let between: Vec<[f32; 4]> = feed.iter().map(|p| [p[0], p[1] - 300.0, p[2], p[3]]).collect();
+        assert_eq!(next_post(&between, view, 0.0, true), Some(420.0));
+        assert_eq!(next_post(&between, view, 0.0, false), Some(-300.0));
+        // One more while on the way there, and turned back.
+        assert_eq!(next_post(&between, view, 420.0, true), Some(1140.0));
+        assert_eq!(next_post(&between, view, 420.0, false), Some(-300.0));
+        // Messages, icons, and a page taller than the screen scroll as before.
+        let rows: Vec<[f32; 4]> = (0..9).map(|i| [14.0, 128.0 * i as f32, 484.0, 117.0]).collect();
+        let icons: Vec<[f32; 4]> = (0..12).map(|i| [128.0 * (i % 4) as f32, 300.0 * (i / 4) as f32, 120.0, 280.0]).collect();
+        assert!(!are_posts(&rows, view) && !are_posts(&icons, view) && !are_posts(&[[0.0, 0.0, 512.0, 3000.0]; 2], view));
+        assert!(!are_posts(&feed[..1], view) && !are_posts(&[], view));
+    }
+
+    #[test]
+    fn near_the_edges_it_scrolls_the_faster_the_nearer() {
+        let view = [24.0, 32.0, 465.0, 960.0];
+        assert_eq!([edge_speed(65.0, view), edge_speed(500.0, view), edge_speed(960.0, view)], [0.0; 3], "not on the messages");
+        assert!(edge_speed(55.0, view) < 0.0 && edge_speed(36.0, view) < 2.0 * edge_speed(55.0, view));
+        assert!((edge_speed(0.0, view) + EDGE_SPEED[1]).abs() < 0.1 && (edge_speed(1020.0, view) - EDGE_SPEED[1]).abs() < 0.1);
+    }
+
+    #[test]
+    fn a_heading_between_two_messages_is_gone_over() {
+        // Two messages 11 apart, a heading, and another.
+        let places = [[24.0, 100.0, 464.0, 117.0], [24.0, 228.0, 464.0, 117.0], [24.0, 410.0, 464.0, 117.0]];
+        let at = |y: f32, down: bool| over_gap([200.0, y], &places, down);
+        assert_eq!([at(150.0, true), at(222.0, true), at(222.0, false)], [None; 3], "on one, or between two as ever");
+        assert_eq!([at(348.0, true), at(354.0, true)], [None, Some(411.0)]);
+        assert_eq!([at(407.0, false), at(400.0, false)], [None, Some(344.0)]);
+        assert_eq!([at(60.0, true), at(560.0, true)], [None; 2], "nothing beyond");
+    }
+
+    #[test]
+    fn beside_the_page_it_is_on_what_is_next_to_it() {
+        let view = [24.0, 32.0, 464.0, 960.0];
+        assert_eq!(nearest_in([5.0, 300.0], view), [25.0, 300.0]);
+        assert_eq!(nearest_in([500.0, 1020.0], view), [487.0, 991.0]);
+        assert_eq!(nearest_in([200.0, 300.0], view), [200.0, 300.0]);
+    }
+
+    #[test]
+    fn the_finger_is_exact_when_slow_and_quick_when_fast() {
+        use super::{GAIN, gain, pace};
+        let at = |counts: f32, us: u64| gain((0..60).fold(0.0, |p, _| pace(p, counts, us)));
+        assert_eq!(at(0.0, 16_000), GAIN[0]);
+        assert_eq!(at(1.0, 16_000), GAIN[0], "a count a picture");
+        assert!((at(80.0, 16_000) - GAIN[1]).abs() < 0.001);
+        assert!(at(24.0, 16_000) > GAIN[0] && at(24.0, 16_000) < GAIN[1]);
+        // The same at any frame rate.
+        assert!((at(24.0, 16_000) - at(6.0, 4_000)).abs() < 0.01);
     }
 
     fn dragged(step: f32, frames: u64, us: u64) -> (Scroll, f32) {
@@ -2383,13 +2789,15 @@ mod tests {
     #[test]
     fn a_menu_hides_the_page_while_it_slides_in_and_for_a_moment_without_the_input() {
         let mut o = Over { above: 1, below: 2, opened: 1_000_000, covered: 0 };
-        assert!(o.hides(Some(false), 1_100_000));
-        assert!(o.hides(Some(true), 1_300_000));
-        assert!(o.hides(None, 1_320_000));
-        assert!(!o.hides(None, 1_300_000 + GONE_US));
+        assert!(o.hides(Some(false), false, 1_100_000));
+        assert!(o.hides(Some(true), false, 1_300_000));
+        assert!(o.hides(None, false, 1_320_000));
+        assert!(!o.hides(None, false, 1_300_000 + GONE_US));
         // Beside it, not over it.
-        assert!(!o.hides(Some(false), 1_000_000 + OPENING_US));
-        assert!(!Over { above: 1, below: 2, opened: 1_000_000, covered: 0 }.hides(None, 1_100_000));
+        assert!(!o.hides(Some(false), false, 1_000_000 + OPENING_US));
+        assert!(!Over { above: 1, below: 2, opened: 1_000_000, covered: 0 }.hides(None, false, 1_100_000));
+        // Two parts of one page: neither is ever out of reach for having come second.
+        assert!(!Over { above: 1, below: 2, opened: 1_000_000, covered: 0 }.hides(Some(false), true, 1_100_000));
     }
 
     #[test]

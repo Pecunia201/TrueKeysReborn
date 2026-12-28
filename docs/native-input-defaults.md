@@ -299,13 +299,13 @@ In trackball mode (below) the mouse wheel steps left / right through it (`INPUT_
 
 The mouse works the phone in one of three ways, `PhoneMouseMode` in `bindings.ini` ("Phone by mouse" in the menu).
 
-**`glide`**: the mouse goes from item to item, with nothing drawn on the screen: apps, rows and pictures, each at a pace of its own, diagonally too. Kept at the end of what shows, a long list runs on. LMB selects, the wheel goes a step up / down, RMB goes back, and holding the key of `PhoneMouse` (MMB) turns the camera meanwhile.
+**`glide`**, the default: nothing is drawn on the screen. The mouse is a pointer you don't see: what it is nearest to is selected. On the home screen a notch of the wheel is a row of apps. In an app, at the very top or bottom of the page it scrolls that way, faster the nearer the edge, and the wheel scrolls the page under it (big posts one by one). LMB or `Enter` selects, LMB held and moved well away drags as with `touch`, RMB, the mouse's back button or `Backspace` goes back, its forward button opens the last app again from the home screen, and holding the key of `PhoneMouse` (MMB) turns the camera meanwhile.
 
-**`touch`**, the default: the mouse is a finger on the phone's screen, shown as a dot that starts in the middle each time the phone comes out. It shows once the mouse is used, so with a controller it never does. What the dot is on is selected, LMB taps it (the dot grows a little and settles back), LMB held drags the page, which glides on when let go, or swipes sideways between pictures, and the wheel scrolls. Holding the key of `PhoneMouse` (MMB) turns the camera meanwhile, and when it is let go the camera glides back to where it faced, left / right and up / down; a click of it selects. These lines of `bindings.ini` are read again while the game runs:
+**`touch`**: the mouse is a finger on the phone's screen, shown as a dot that starts in the middle each time the phone comes out. It shows once the mouse is used, so with a controller it never does. What the dot is on is selected, LMB taps it (the dot grows a little and settles back), LMB held drags the page, which glides on when let go, or swipes sideways between pictures, and the wheel scrolls, from post to post where they are big. Holding the key of `PhoneMouse` (MMB) turns the camera meanwhile, and when it is let go the camera glides back to where it faced, left / right and up / down; a click of it selects. These lines of `bindings.ini` are read again while the game runs:
 
 | Line | Default | Meaning |
 |---|---|---|
-| `PhoneMouseMode` | `touch` | `touch`, `glide` or `trackball` |
+| `PhoneMouseMode` | `glide` | `touch`, `glide` or `trackball` |
 | `PhoneMouseStep` | `70` | `5` to `120`. Touch: the dot's speed. Glide, trackball: mouse counts for one step. Lower is faster. |
 | `PhoneDotColor` | `8E8E93` | Any color as `RRGGBB`, with or without a `#` before it, such as `00FFAA`. The menu has nine; with another one here, none of them is marked there, and picking one replaces it. |
 | `PhoneDotOpacity` | `0.75` | `0.1` to `1`. |

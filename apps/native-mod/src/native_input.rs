@@ -1203,6 +1203,13 @@ mod aim_toggle_tests {
     use super::aim_latch;
 
     #[test]
+    fn a_side_button_is_one_press_however_quick() {
+        use super::side_pressed;
+        assert!(side_pressed(false, true, true) && side_pressed(false, false, true), "held, and up again already");
+        assert!(!side_pressed(true, true, false) && !side_pressed(true, false, false) && !side_pressed(false, false, false));
+    }
+
+    #[test]
     fn a_press_latches_a_second_unlatches_and_off_foot_drops_it() {
         // Off: the keys as they are.
         assert_eq!(aim_latch(false, true, true, false, false), (false, None));
@@ -2813,6 +2820,12 @@ fn phone_mouse_key() {
     let press = press.or((phone.finger && vk_down(WHEEL_UP_VK)).then_some(0)).or((phone.finger && vk_down(WHEEL_DOWN_VK)).then_some(1));
     // In bed the key is the Up arrow ([`phone_in_hand`]).
     let press = press.or((down && PHONE_IN_HAND.load(Ordering::Relaxed)).then_some(0));
+    static SELECTS: AtomicBool = AtomicBool::new(false);
+    let selects = phone.finger && (press == Some(PHONE_SELECT) || vk_down(0x20));
+    if selects && !SELECTS.swap(selects, Ordering::Relaxed) {
+        crate::reborn::selected();
+    }
+    SELECTS.store(selects, Ordering::Relaxed);
     PHONE_HELD.store(phone.held(), Ordering::Relaxed);
     PHONE_PRESS.store(press.unwrap_or(usize::MAX), Ordering::Relaxed);
 }
@@ -2835,6 +2848,77 @@ fn overlay_trackball(play: bool) {
     crate::phone_overlay::set_motion(step);
 }
 
+/// The mouse's back and forward buttons as they may come: the button, the browser key, Alt with an arrow.
+const SIDES: [[u32; 3]; 2] = [[0x05, 0xA6, 0x25], [0x06, 0xA7, 0x27]];
+/// A press on the phone is the phone's until let go, also once it closed the phone.
+static SIDE_TOOK: [AtomicBool; 2] = [const { AtomicBool::new(false) }; 2];
+/// Until when (ms) the back button is the right one; 0: it is not.
+static SIDE_BACK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+const SIDE_BACK_MS: u64 = 80;
+
+/// Whether that is a press: down now, or down and up again since the last look (a macro is quick).
+fn side_pressed(was: bool, held: bool, since: bool) -> bool {
+    !was && (held || since)
+}
+
+/// Each frame, the phone out or not, so that no press from before it counts: on the phone (`on`) back is a right
+/// click and forward opens the last app again.
+fn side_buttons(on: bool) {
+    static WAS: [AtomicBool; 2] = [const { AtomicBool::new(false) }; 2];
+    // SAFETY: a plain query.
+    let state = |vk: u32| unsafe { GetAsyncKeyState(vk as i32) };
+    let alt = state(0x12) < 0;
+    for (n, [button, browser, arrow]) in SIDES.into_iter().enumerate() {
+        let (a, b) = (state(button), state(browser));
+        let by_arrow = alt && state(arrow) < 0;
+        let held = a < 0 || b < 0 || by_arrow;
+        let pressed = side_pressed(WAS[n].swap(held, Ordering::Relaxed), held, (a | b) & 1 != 0);
+        if !held {
+            SIDE_TOOK[n].store(false, Ordering::Relaxed);
+        }
+        if !(on && pressed) {
+            continue;
+        }
+        SIDE_TOOK[n].store(held, Ordering::Relaxed);
+        tracing::info!(back = n == 0, button = a != 0, browser_key = b != 0, alt_arrow = by_arrow, "native input: the mouse's side button on the phone");
+        if n == 0 {
+            SIDE_BACK.store(crate::reborn::now_ms() + SIDE_BACK_MS, Ordering::Relaxed);
+        } else {
+            crate::reborn::forward();
+        }
+    }
+}
+
+/// With the phone out: the first presses of keys a mouse's software may send for its buttons, for the log. No
+/// letters or digits.
+fn note_odd_keys(on: bool) {
+    static WAS: std::sync::Mutex<[bool; 256]> = std::sync::Mutex::new([false; 256]);
+    static SAID: AtomicU32 = AtomicU32::new(0);
+    if !on || SAID.load(Ordering::Relaxed) >= 40 {
+        return;
+    }
+    let mut was = WAS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    for vk in (0x05..=0x06).chain(0x5B..=0x5D).chain(0x7C..=0x87).chain(0xA6..=0xB7).chain([0x12, 0x25, 0x27]) {
+        // SAFETY: a plain query.
+        let down = unsafe { GetAsyncKeyState(vk) } < 0;
+        if std::mem::replace(&mut was[vk as usize], down) != down && down {
+            SAID.fetch_add(1, Ordering::Relaxed);
+            tracing::info!("native input: key {vk:#04x} with the phone out");
+        }
+    }
+}
+
+/// The back button is the right one now.
+fn side_back() -> bool {
+    let until = SIDE_BACK.load(Ordering::Relaxed);
+    until != 0 && PHONE_FINGER.load(Ordering::Relaxed) && crate::reborn::now_ms() < until
+}
+
+/// `vk` is a side button the phone has: nothing else's.
+fn side_took(vk: u32) -> bool {
+    SIDES.iter().zip(&SIDE_TOOK).any(|(keys, took)| keys.contains(&vk) && (took.load(Ordering::Relaxed) || vk != keys[2] && PHONE_FINGER.load(Ordering::Relaxed)))
+}
+
 /// The mouse is the finger on the phone's screen: its left button and wheel are the phone's, until let go.
 static PHONE_FINGER: AtomicBool = AtomicBool::new(false);
 /// The `PhoneMouse` key is held with the finger on the screen: the mouse turns the camera meanwhile.
@@ -2851,6 +2935,8 @@ fn finger_on_phone(phone: &mut PhoneMouse, motion: &mut (i32, i32)) {
     let tap = vk_down(0x01) && !crate::phone_overlay::takes(0x01);
     let tapped = tap && !TAP_WAS.swap(tap, Ordering::Relaxed);
     TAP_WAS.store(tap, Ordering::Relaxed);
+    side_buttons(phone.finger);
+    note_odd_keys(phone.finger);
     // What closed the phone is not a shot as well.
     let held_on = PHONE_FINGER.load(Ordering::Relaxed) && (tap || vk_down(WHEEL_UP_VK) || vk_down(WHEEL_DOWN_VK));
     PHONE_FINGER.store(phone.finger || held_on, Ordering::Relaxed);
@@ -2879,15 +2965,27 @@ fn finger_on_phone(phone: &mut PhoneMouse, motion: &mut (i32, i32)) {
         };
         let new = used([0x26, 0x28]);
         let up_down = i32::from(new & 0b1010 != 0) - i32::from(new & 0b0101 != 0);
-        let (x, y) = crate::reborn::glide(true, *motion, up_down, new != 0 || tapped || look);
-        if tapped {
+        // In the apps an unseen pointer, where that knows its way.
+        touch::set_unseen(crate::reborn::in_app());
+        let points = touch::cursor();
+        crate::reborn::points(points);
+        let (x, y) = crate::reborn::glide(true, if points { (0, 0) } else { *motion }, up_down, new != 0 || tapped || look);
+        const ENTER: u32 = 1 << 6;
+        const SPACE: u32 = 1 << 7;
+        if tapped && !points || new & ENTER != 0 || crate::reborn::opens_again() {
             phone.select = Some(std::time::Instant::now());
         }
-        *motion = (x * phone.counts, y * phone.counts);
-        return;
+        if !points {
+            *motion = (x * phone.counts, y * phone.counts);
+            return;
+        }
+        // Another way was gone since: the pointer goes on from what is selected.
+        if new & !(ENTER | SPACE) != 0 {
+            touch::resume();
+        }
     }
-    if tapped {
-        touch::press();
+    if tapped && !touch::press() {
+        phone.select = Some(std::time::Instant::now());
     }
     if touch::tapped() {
         phone.select = Some(std::time::Instant::now());
@@ -3442,7 +3540,10 @@ fn feed_wheel() {
     // Not in a shop's menu: there the mouse's up / down turns the camera.
     if (scroll || larp_hle::native::game_menu()) && !pool && !studio && !turn {
         let down = |vk| f32::from(u8::from(vk_down(vk)));
-        values[1] = down(WHEEL_DOWN_VK) - down(WHEEL_UP_VK);
+        // Going from item to item on the phone the wheel is its arrows: in an app, which reads this stick too, the
+        // camera turned with it.
+        let phone = PHONE_FINGER.load(Ordering::Relaxed) && larp_hle::mouselook::phone::glides();
+        values[1] = if phone { 0.0 } else { down(WHEEL_DOWN_VK) - down(WHEEL_UP_VK) };
     }
     if aim && !fire {
         values = [0.0, 0.0];
@@ -4051,6 +4152,11 @@ pub(crate) fn key_down(vk: u32) -> bool {
         WHEEL_UP_VK => WHEEL_UP_HELD.load(Ordering::Relaxed),
         WHEEL_DOWN_VK => WHEEL_DOWN_HELD.load(Ordering::Relaxed),
         _ if crate::reborn::shop::presses(vk) => true,
+        0x02 if side_back() => true,
+        // Going from item to item on the phone, Backspace goes back too.
+        // SAFETY: a plain query.
+        0x02 if PHONE_FINGER.load(Ordering::Relaxed) && larp_hle::mouselook::phone::glides() && unsafe { GetAsyncKeyState(0x08) } < 0 => true,
+        _ if side_took(vk) => false,
         // The trigger box's keys work its triggers, not the game.
         _ if larp_hle::native::trigger_box_took(vk) => false,
         0x04 if middle_seen().is_some() => middle_seen() == Some(true),
@@ -4069,11 +4175,15 @@ fn feed_menu_scroll() {
         }
         notches = 0;
     }
-    if PHONE_FINGER.load(Ordering::Relaxed) && larp_hle::mouselook::phone::cursor() {
+    let points = larp_hle::mouselook::phone::cursor();
+    if PHONE_FINGER.load(Ordering::Relaxed) && points {
         if notches != 0 {
             larp_hle::mouselook::phone::wheel(notches);
         }
         notches = larp_hle::mouselook::phone::arrows();
+    }
+    if PHONE_FINGER.load(Ordering::Relaxed) && !points && larp_hle::mouselook::phone::glides() {
+        notches = crate::reborn::phone_wheel(notches);
     }
     if notches != 0 && crate::reborn::shop::wheel(notches) {
         notches = 0;
