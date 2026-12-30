@@ -691,6 +691,7 @@ pub(super) const ABOUT: [(&str, &str); SETTINGS] = [
     ("set-gas-opacity", "set-gas-opacity-about"),
     ("set-analog", "set-analog-about"),
     ("set-language", "set-language-about"),
+    ("set-wheel-keys", "set-wheel-keys-about"),
 ];
 
 fn settings(b: &mut Brush, s: &Scene) {

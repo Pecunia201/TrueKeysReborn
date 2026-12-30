@@ -74,8 +74,10 @@ pub struct Live {
     pub photo: [Vec<u32>; 4],
     /// [`crate::vehicle_menu::LINES`].
     pub vehicle_menu: [Vec<u32>; 5],
-    /// `WeaponSlot1` to `WeaponSlot8`, `WeaponSidearms`, `WeaponLongGuns`, `WeaponFlashlight`.
-    pub slots: [Vec<u32>; 11],
+    /// `WeaponSlot1` to `WeaponSlot8`, `WeaponSidearms`, `WeaponLongGuns`, `WeaponFlashlight`, `DrawLastWeapon`, `PutWeaponAway`.
+    pub slots: [Vec<u32>; 13],
+    /// `WheelUse`: takes the item pointed at in the weapon wheel ([`crate::wheel_click`]).
+    pub wheel_use: Vec<u32>,
     /// [`ITEMS`]' lines.
     pub items: [Vec<u32>; ITEMS.len()],
     /// `MousePointing` actions (name hashes): added to the built-in table, in position mode.
@@ -176,10 +178,12 @@ pub fn parse(text: &str, pad: impl Fn(&str) -> Option<u32>) -> Live {
             live.vehicle_menu[n] = keys_of(value);
         } else if let Some(n) = upper.strip_prefix("WEAPONSLOT").and_then(|n| n.parse::<usize>().ok()).filter(|n| (1..=8).contains(n)) {
             live.slots[n - 1] = keys_of(value);
-        } else if let Some(n) = ["WEAPONSIDEARMS", "WEAPONLONGGUNS", "WEAPONFLASHLIGHT"].iter().position(|line| *line == upper) {
+        } else if let Some(n) = ["WEAPONSIDEARMS", "WEAPONLONGGUNS", "WEAPONFLASHLIGHT", "DRAWLASTWEAPON", "PUTWEAPONAWAY"].iter().position(|line| *line == upper) {
             live.slots[8 + n] = keys_of(value);
         } else if let Some(n) = ITEMS.iter().position(|item| item.eq_ignore_ascii_case(name)) {
             live.items[n] = keys_of(value);
+        } else if upper == "WHEELUSE" {
+            live.wheel_use = keys_of(value);
         } else if upper == "MOUSEPOINTING" {
             live.pointing
                 .extend(value.split(',').map(str::trim).filter(|s| !s.is_empty()).map(action_hash));
@@ -224,10 +228,16 @@ pub fn parse(text: &str, pad: impl Fn(&str) -> Option<u32>) -> Live {
     live.actions.entry(tip).or_insert_with(|| Action { keys: a_keys.into_iter().chain(y_keys).collect(), blocked: false });
     // Esc always pauses, whatever the Menu line says.
     live.buttons.entry(MENU_SOURCE).or_default().push(VK_ESC);
+    crate::vehicle_menu::add_click(&mut live.vehicle_menu);
     live
 }
 
 static LIVE: LazyLock<RwLock<Live>> = LazyLock::new(RwLock::default);
+
+#[cfg(test)]
+pub fn set_for_test(live: Live) {
+    *LIVE.write().unwrap_or_else(std::sync::PoisonError::into_inner) = live;
+}
 
 pub fn read<T>(f: impl FnOnce(&Live) -> T) -> T {
     f(&LIVE.read().unwrap_or_else(PoisonError::into_inner))

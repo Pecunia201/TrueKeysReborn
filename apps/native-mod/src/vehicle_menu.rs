@@ -5,6 +5,8 @@
 //! off with a controller's A (`INPUT_HUD_QUICK_SELECT_QUICK_USE_RDOWN`, also an item's use in the weapon wheel,
 //! hence a line for this menu alone). The mouse moves the stick too (`native_input`, step mode).
 //!
+//! A left click selects too, beside the line's keys.
+//!
 //! A key pressed while the menu is up is the menu's alone until it is let go, also if the menu closes first: the
 //! right mouse does not aim, W does not drive. A key already held as the menu opens stays what it was.
 
@@ -17,8 +19,16 @@ use crate::native_live::{self, Live, Standin};
 /// The lines, in the order of [`Live::vehicle_menu`].
 pub const LINES: [&str; 5] = ["VehicleMenuUp", "VehicleMenuDown", "VehicleMenuLeft", "VehicleMenuRight", "VehicleMenuSelect"];
 const SELECT: usize = 4;
+const LEFT_MOUSE: u32 = 0x01;
 /// What turns the choice on or off.
 pub const USE: &str = "INPUT_HUD_QUICK_SELECT_QUICK_USE_RDOWN";
+
+/// The left mouse button is a select key, unless a line has it, or there is none (`VehicleMenuSelect = none`).
+pub fn add_click(lines: &mut [Vec<u32>; 5]) {
+    if !lines[SELECT].is_empty() && !lines.iter().flatten().any(|&vk| bare(vk) == LEFT_MOUSE as usize) {
+        lines[SELECT].push(LEFT_MOUSE);
+    }
+}
 
 static UP: AtomicBool = AtomicBool::new(false);
 
@@ -83,6 +93,14 @@ impl Keys {
     }
 }
 
+pub fn up() -> bool {
+    UP.load(Relaxed)
+}
+
+pub fn select_keys(live: &Live) -> Vec<u32> {
+    live.vehicle_menu[SELECT].iter().copied().collect()
+}
+
 /// Each frame, before any key is fed.
 pub fn step() {
     let front = our_window_in_front();
@@ -115,12 +133,24 @@ pub fn prompt_key(live: &Live, action: u32) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Keys, SELECT, USE};
+    use super::{Keys, LEFT_MOUSE, SELECT, USE};
     use crate::native_input::{DEFAULT_BINDINGS, action_hash, pad_source};
     use crate::native_live::parse;
 
     const RMB: u32 = 2;
     const W: u32 = 0x57;
+
+    #[test]
+    fn a_left_click_selects_and_the_prompt_stays_the_key() {
+        let live = parse(DEFAULT_BINDINGS, pad_source);
+        assert_eq!(live.vehicle_menu[SELECT], [0x20, 1]);
+        let keys = Keys::new();
+        keys.step(&live, true, |vk| vk & 0xff == 1);
+        assert!(keys.held(&live, SELECT) && keys.ours(1), "and it steers nothing");
+        for (file, select) in [("VehicleMenuSelect = none\n", &[][..]), ("VehicleMenuUp = Mouse1\nVehicleMenuSelect = E\n", &[0x45])] {
+            assert_eq!(parse(file, |_| None).vehicle_menu[SELECT], select);
+        }
+    }
 
     #[test]
     fn a_key_is_the_menus_only_when_pressed_in_it() {
@@ -150,7 +180,7 @@ mod tests {
     #[test]
     fn the_shipped_file_selects_on_space_and_leaves_the_weapon_wheel_its_key() {
         let live = parse(DEFAULT_BINDINGS, pad_source);
-        assert_eq!(live.vehicle_menu[SELECT], [0x20]);
+        assert_eq!(live.vehicle_menu[SELECT], [0x20, LEFT_MOUSE]);
         assert!(live.vehicle_menu[..SELECT].iter().all(Vec::is_empty));
         let wheel = &live.actions[&action_hash(USE)];
         assert!(!wheel.blocked && wheel.keys == live.buttons[&0x3006]);

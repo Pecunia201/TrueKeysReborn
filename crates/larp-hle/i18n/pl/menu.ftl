@@ -124,6 +124,9 @@ bind-weapon-wheel = Koło broni
 bind-wheel-tab = Karta koła broni
 bind-slot-previous = Poprzedni przedmiot  (koło broni)
 bind-slot-next = Następny przedmiot  (koło broni)
+bind-wheel-use = Użyj przedmiotu  (koło broni)
+bind-draw-last = Wyciągnij ostatnią broń
+bind-put-away = Schowaj broń
 bind-sidearms = Broń krótka
 bind-long-guns = Broń długa
 bind-melee-weapon = Broń biała
@@ -304,6 +307,8 @@ choice-on = Wł.
 choice-glide = Płynnie
 choice-touch = Dotyk
 choice-trackball = Trackball
+choice-items-keys = Klawisze  (Q / E)
+choice-items-scroll = Kółko myszy
 choice-mouse-camera = Kamera  (przytrzymaj: kieruj)
 choice-mouse-vehicle = Pojazd  (przytrzymaj: patrz)
 choice-roll = Przechylenie
@@ -335,6 +340,8 @@ set-toggle-aim = Celowanie bez trzymania
 set-toggle-aim-about = Naciśnij raz, aby celować, i drugi raz, aby przestać. W grze zostaw Aiming na Hold.
 set-toggle-interact = Interakcja bez trzymania
 set-toggle-interact-about = Naciśnij raz, aby namierzyć kogoś, i drugi raz, aby puścić. Zostaw Interact na Hold.
+set-wheel-keys = Przedmioty w kole broni
+set-wheel-keys-about = Czym przeglądasz przedmioty w polu. To drugie zmienia kartę.
 set-car-mouse = Mysz w autach
 set-car-mouse-about = Co robi sama mysz; jej klawisz jest na karcie Klawisze. Kamera podąża za jazdą.
 set-car-speed = Auto: czułość kierowania
@@ -419,6 +426,8 @@ change-vehicle-duck = Schyl się w fotelu
 change-vehicle-duck-why = Ta czynność nie miała klawisza. Przytrzymaj X w aucie, aby schylić się w fotelu.
 change-radio-foot = Radio pieszo  (i ciszej w radiu)
 change-radio-foot-why = Przytrzymaj Q, aby otworzyć radio pieszo ze słuchawkami, jak w pojeździe; krótkie Q to nadal osłona. Ciszej jest teraz na R, bo Q trzyma się dla menu.
+change-wheel-keys = Klawisze koła broni
+change-wheel-keys-why = Q i E przechodzą w lewo i w prawo przez przedmioty w polu, jak strzałki obok, a R lub kółko myszy przełącza między bronią a przedmiotami. W menu możesz to w każdej chwili cofnąć.
 
 ## The warning page: settings of the game that break the mod
 

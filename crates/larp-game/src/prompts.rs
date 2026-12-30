@@ -594,6 +594,14 @@ const ADDED_FROM: u32 = 0x100;
 /// The added icon used when both vertical scroll directions share one prompt.
 pub const VERTICAL_SCROLL_ICON: u32 = ADDED_FROM + 0xFF;
 
+/// The added icon of the mouse moved up or down.
+pub const VERTICAL_MOVE_ICON: u32 = ADDED_FROM + 0x100;
+
+/// Whether the movie has it.
+pub fn has_vertical_move_icon() -> bool {
+    ADDED.load(Ordering::Relaxed)
+}
+
 /// Whether the movie last drawn as key caps got an icon for every key.
 static ADDED: AtomicBool = AtomicBool::new(false);
 
@@ -841,15 +849,20 @@ fn add_key_icons(movie: &[u8], glyphs: &HashMap<char, Glyph>) -> Result<Vec<u8>,
         })
         .collect();
     icons.push(vertical_scroll_prompt_icon()?);
+    icons.push(both_ways_icon("mouse_move_vertical", "M\u{2195}", VERTICAL_MOVE_ICON)?);
     added::add_icons(movie, &icons).map(|(movie, _)| movie)
 }
 
 fn vertical_scroll_prompt_icon() -> Result<added::NewIcon, &'static str> {
-    let layers = kenney::icon("mouse_scroll_vertical").ok_or("missing vertical scroll icon")?;
-    let (cap, label, label_colour) =
-        vector_parts("Wh\u{2195}", &layers).ok_or("invalid vertical scroll icon")?;
+    both_ways_icon("mouse_scroll_vertical", "Wh\u{2195}", VERTICAL_SCROLL_ICON)
+}
+
+/// The icon `number`, no key's: the picture `name`, labelled `label`.
+fn both_ways_icon(name: &str, label: &str, number: u32) -> Result<added::NewIcon, &'static str> {
+    let layers = kenney::icon(name).ok_or("missing picture of both ways")?;
+    let (cap, label, label_colour) = vector_parts(label, &layers).ok_or("invalid picture of both ways")?;
     Ok(added::NewIcon {
-        number: VERTICAL_SCROLL_ICON,
+        number,
         cap,
         label,
         label_colour,
@@ -987,6 +1000,7 @@ fn kenney_key_icon(label: &str) -> Option<&'static str> {
         "N." => Some("keyboard_period"),
         "N/" => Some("keyboard_slash_forward"),
         "Mouse" => Some("mouse_move"),
+        "M\u{2195}" => Some("mouse_move_vertical"),
         "M\u{2191}" => Some("mouse_move_up"),
         "M\u{2193}" => Some("mouse_move_down"),
         "M\u{2190}" => Some("mouse_move_left"),
@@ -2061,7 +2075,7 @@ mod tests {
 
     #[test]
     fn moving_the_mouse_is_a_mouse_and_an_arrow_for_each_way() {
-        for (label, arrows) in [("Mouse", 4), ("M\u{2191}", 1), ("M\u{2193}", 1), ("M\u{2190}", 1), ("M\u{2192}", 1)] {
+        for (label, arrows) in [("Mouse", 4), ("M\u{2195}", 2), ("M\u{2191}", 1), ("M\u{2193}", 1), ("M\u{2190}", 1), ("M\u{2192}", 1)] {
             let picture = super::key_picture(label).expect(label);
             assert_eq!(picture.mark.len(), arrows, "{label}");
             assert_eq!(picture.colour, Some([0xE7, 0x32, 0x46, 0xFF]), "{label}");

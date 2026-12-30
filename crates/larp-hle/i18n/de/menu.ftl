@@ -124,6 +124,9 @@ bind-weapon-wheel = Waffenrad
 bind-wheel-tab = Waffenrad: Seite wechseln
 bind-slot-previous = Voriger Gegenstand  (Waffenrad)
 bind-slot-next = Nächster Gegenstand  (Waffenrad)
+bind-wheel-use = Gegenstand nehmen  (Waffenrad)
+bind-draw-last = Letzte Waffe ziehen
+bind-put-away = Waffe wegstecken
 bind-sidearms = Faustfeuerwaffen
 bind-long-guns = Langwaffen
 bind-melee-weapon = Nahkampfwaffe
@@ -304,6 +307,8 @@ choice-on = An
 choice-glide = Gleiten
 choice-touch = Touch
 choice-trackball = Trackball
+choice-items-keys = Tasten  (Q / E)
+choice-items-scroll = Mausrad
 choice-mouse-camera = Kamera  (halten: lenken)
 choice-mouse-vehicle = Fahrzeug  (halten: umsehen)
 choice-roll = Rollen
@@ -335,6 +340,8 @@ set-toggle-aim = Zielen umschalten
 set-toggle-aim-about = Einmal drücken: zielen, noch einmal: aufhören. Aiming im Spiel auf Hold lassen.
 set-toggle-interact = Interagieren umschalten
 set-toggle-interact-about = Einmal drücken: jemanden erfassen, noch einmal: loslassen. Interact auf Hold lassen.
+set-wheel-keys = Gegenstände im Waffenrad
+set-wheel-keys-about = Wechselt durch die Gegenstände eines Platzes. Das andere wechselt die Seite.
 set-car-mouse = Maus im Auto
 set-car-mouse-about = Was die Maus allein tut; ihre Taste steht im Tab Tasten. Beim Lenken folgt die Kamera.
 set-car-speed = Auto: Lenkempfindlichkeit
@@ -418,6 +425,8 @@ change-vehicle-duck = Im Sitz ducken
 change-vehicle-duck-why = Das hatte keine Taste. Halte X im Auto, um dich im Sitz zu ducken.
 change-radio-foot = Radio zu Fuß  (und Radio leiser)
 change-radio-foot-why = Halte Q für das Radio zu Fuß mit Kopfhörern, wie im Fahrzeug; kurz Q drücken ist weiter Deckung. Leiser liegt jetzt auf R, weil Q für das Menü gehalten wird.
+change-wheel-keys = Tasten im Waffenrad
+change-wheel-keys-why = Q und E gehen nach links und rechts durch die Gegenstände eines Platzes, wie die Pfeile daneben, und R oder das Mausrad wechselt zwischen Waffen und Gegenständen. Im Menü lässt sich das jederzeit zurückstellen.
 
 ## The warning page: settings of the game that break the mod
 

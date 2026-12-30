@@ -123,6 +123,7 @@ fn asset(name: &str) -> Option<&'static str> {
         "keyboard_plus_square" => include_str!("kenney/keyboard_plus_square.svg"),
         // Not in the pack: its mouse.svg made smaller, with arrows in its red.
         "mouse_move" => include_str!("kenney/mouse_move.svg"),
+        "mouse_move_vertical" => include_str!("kenney/mouse_move_vertical.svg"),
         "mouse_move_up" => include_str!("kenney/mouse_move_up.svg"),
         "mouse_move_down" => include_str!("kenney/mouse_move_down.svg"),
         "mouse_move_left" => include_str!("kenney/mouse_move_left.svg"),

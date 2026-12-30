@@ -124,6 +124,9 @@ bind-weapon-wheel = 武器輪盤
 bind-wheel-tab = 武器輪盤分頁
 bind-slot-previous = 上一個物品（武器輪盤）
 bind-slot-next = 下一個物品（武器輪盤）
+bind-wheel-use = 使用物品（武器輪盤）
+bind-draw-last = 拔出上次使用的武器
+bind-put-away = 收起武器
 bind-sidearms = 手槍
 bind-long-guns = 長槍
 bind-melee-weapon = 近戰武器
@@ -304,6 +307,8 @@ choice-on = 開
 choice-glide = 滑動
 choice-touch = 觸控
 choice-trackball = 軌跡球
+choice-items-keys = 按鍵（Q / E）
+choice-items-scroll = 滑鼠滾輪
 choice-mouse-camera = 鏡頭（按住可駕駛）
 choice-mouse-vehicle = 載具（按住可環顧）
 choice-roll = 翻滾
@@ -335,6 +340,8 @@ set-toggle-aim = 切換式瞄準
 set-toggle-aim-about = 按一次瞄準，再按一次停止。請將遊戲的 Aiming 保持為 Hold。
 set-toggle-interact = 切換式互動
 set-toggle-interact-about = 按一次鎖定他人，再按一次放開。請將遊戲的 Interact 保持為 Hold。
+set-wheel-keys = 武器輪盤中的物品
+set-wheel-keys-about = 用什麼切換欄位中的物品。另一個用來切換分頁。
 set-car-mouse = 汽車中的滑鼠
 set-car-mouse-about = 滑鼠本身的作用；對應按鍵在「按鍵設定」分頁中。駕駛時鏡頭會跟隨。
 set-car-speed = 汽車：轉向靈敏度
@@ -417,6 +424,8 @@ change-vehicle-duck = 在座位上俯身
 change-vehicle-duck-why = 此動作原本沒有按鍵。在車內按住 X 可在座位上俯身。
 change-radio-foot = 步行收音機（以及調低音量）
 change-radio-foot-why = 戴著耳機步行時，按住 Q 開啟收音機，與在載具中相同；輕按 Q 仍是進入掩護。因為選單需要按住 Q，調低音量改為 R。
+change-wheel-keys = 武器輪盤按鍵
+change-wheel-keys-why = Q 和 E 像旁邊的箭頭一樣向左、向右切換欄位中的物品，R 或滑鼠滾輪則在武器和物品之間切換。隨時可以在選單中改回來。
 
 ## The warning page: settings of the game that break the mod
 

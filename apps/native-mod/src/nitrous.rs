@@ -23,15 +23,58 @@ const OVERRIDE_NITROUS_CAPACITY: Native = (0x4a8_c300, 0x2004_0cd6_e831_8d64);
 const HAS_NITROUS_WORK: usize = 0x4aa_94d0;
 const ENTITY_OF: usize = 0xd3_5050;
 const NITROUS_PART: usize = 0x505_72a0;
-/// Frames the capacity stays 0 after the horn key is let go, while the game sees the click go up.
-const GIVE_BACK_AFTER: u32 = 3;
+/// How long (ms) the capacity stays 0 after the horn key is let go, while the game sees the click go up.
+const GIVE_BACK_AFTER: u64 = 250;
+/// The horn goes off this long (ms) after the nitrous key goes down: off before the game has the click, there was no
+/// nitrous either (live, 2026-12-29).
+const MUTE_AFTER: u64 = 150;
+/// Frames the horn key's click waits once the capacity is 0, or the game takes it for nitrous first.
+const CLICK_WAITS: u32 = 2;
 
 /// The player's vehicle has nitrous and a `Nitrous` key is set: the split is on.
 static SPLIT: AtomicBool = AtomicBool::new(false);
 /// The vehicle whose horn is off, while the nitrous key is held.
 static MUTED: Mutex<Option<[u64; 2]>> = Mutex::new(None);
-/// The vehicle whose nitrous capacity is 0 while the horn key is held, its own capacity, frames since the key went up.
-static EMPTIED: Mutex<Option<([u64; 2], f32, u32)>> = Mutex::new(None);
+/// The vehicle whose nitrous capacity is 0 while the horn key is held.
+static EMPTIED: Mutex<Option<Emptied>> = Mutex::new(None);
+/// The horn key's click still waits for that.
+static WAITS: AtomicBool = AtomicBool::new(false);
+
+#[derive(Clone, Copy)]
+struct Emptied {
+    vehicle: [u64; 2],
+    /// Its own.
+    capacity: f32,
+    /// Frames since it was emptied, and when the horn key was last down.
+    frames: u32,
+    held_at: u64,
+}
+
+#[derive(Debug, PartialEq)]
+enum Do {
+    Nothing,
+    Empty,
+    GiveBack,
+}
+
+/// Whether the horn is off: `held`, for how long the nitrous key has been down; `up`, or since when it is not. On again
+/// only once the game has seen the click go up, or it honks then.
+fn mutes(was: bool, held: Option<u64>, up: u64) -> bool {
+    match held {
+        Some(held) => was || held >= MUTE_AFTER,
+        None => was && up < GIVE_BACK_AFTER,
+    }
+}
+
+/// `emptied`: the vehicle emptied, and for how long the horn key has been up since; `vehicle`: the player's, with nitrous.
+fn next(emptied: Option<([u64; 2], u64)>, vehicle: Option<[u64; 2]>, horn: bool, nitrous: bool) -> Do {
+    match emptied {
+        // Another vehicle, or none: its capacity goes back at once. So it does for the nitrous key.
+        Some((v, up_for)) if vehicle != Some(v) || nitrous || !horn && up_for >= GIVE_BACK_AFTER => Do::GiveBack,
+        None if vehicle.is_some() && horn && !nitrous => Do::Empty,
+        _ => Do::Nothing,
+    }
+}
 
 /// A call to `target` at `at` (`e8` and its offset).
 pub(crate) fn calls(base: usize, at: usize, target: usize) -> bool {
@@ -88,7 +131,7 @@ fn ready(base: usize) -> bool {
 
 /// The pretend pad's left stick click: the horn key's, and in a car with nitrous the nitrous key's too.
 pub fn stick_click(horn_key: bool, nitrous_key: bool) -> bool {
-    horn_key || (SPLIT.load(Relaxed) && nitrous_key)
+    horn_key && !WAITS.load(Relaxed) || (SPLIT.load(Relaxed) && nitrous_key)
 }
 
 /// The nitrous key is pressed for nothing else in a car with nitrous: anything it also does on the keyboard there (its
@@ -97,7 +140,7 @@ pub fn masked(live: &Live, vk: u32) -> bool {
     SPLIT.load(Relaxed) && live.nitrous.contains(&vk)
 }
 
-/// Each frame, on the input update: `horn_on` is whether the horn action is live (in a vehicle).
+/// Each frame, on the input update and before the keys are given to the game: `horn_on` is whether the horn action is live (in a vehicle).
 pub fn frame(base: usize, horn_on: bool, front: bool, horn_hash: u32) {
     let (has_key, horn_held, nitrous_held) = crate::native_live::read(|live: &Live| {
         let down = |keys: &[u32]| front && keys.iter().any(|&vk| crate::native_input::vk_down(vk));
@@ -106,43 +149,60 @@ pub fn frame(base: usize, horn_on: bool, front: bool, horn_hash: u32) {
         let shared = live.nitrous.iter().any(|vk| horn_keys.contains(vk));
         (!live.nitrous.is_empty() && !shared, down(horn_keys), down(&live.nitrous))
     });
+    let mut emptied = EMPTIED.lock().unwrap_or_else(PoisonError::into_inner);
     let vehicle = (horn_on && has_key && base != 0 && ready(base))
         .then(|| {
             let ped = native(base, PLAYER_PED_ID, &mut []);
             let vehicle = native(base, VEHICLE_PED_IS_USING, &mut [ped[0], ped[1], 0]);
-            let has = native(base, HAS_NITROUS, &mut [vehicle[0], vehicle[1]])[0] & 0xff != 0;
-            has.then_some([vehicle[0], vehicle[1]])
+            let vehicle = [vehicle[0], vehicle[1]];
+            // The game says no of the one emptied here.
+            let has = emptied.is_some_and(|e| e.vehicle == vehicle) || native(base, HAS_NITROUS, &mut [vehicle[0], vehicle[1]])[0] & 0xff != 0;
+            has.then_some(vehicle)
         })
         .flatten();
     if SPLIT.swap(vehicle.is_some(), Relaxed) != vehicle.is_some() {
         tracing::info!(on = vehicle.is_some(), "native input: nitrous on its own key (the horn key is the horn's keyboard key)");
     }
-    // Still the player's car with nitrous, or the one just left (its capacity is given back at once).
-    let mut emptied = EMPTIED.lock().unwrap_or_else(PoisonError::into_inner);
-    let empty = vehicle.filter(|_| horn_held && !nitrous_held);
-    match (*emptied, empty) {
-        (Some((v, _, _)), Some(now)) if v == now => emptied.as_mut().unwrap().2 = 0,
-        (Some((v, cap, after)), _) if empty.is_none() && Some(v) == vehicle && after + 1 < GIVE_BACK_AFTER => {
-            *emptied = Some((v, cap, after + 1));
+    let now = crate::reborn::now_ms();
+    if let Some(e) = emptied.as_mut() {
+        e.frames = e.frames.saturating_add(1);
+        if horn_held {
+            e.held_at = now;
         }
-        (Some((v, cap, _)), _) => {
-            set_capacity(base, v, cap);
-            *emptied = None;
-            tracing::info!(capacity = cap, "native input: nitrous given back after the horn key");
+    }
+    match next(emptied.map(|e| (e.vehicle, now.saturating_sub(e.held_at))), vehicle, horn_held, nitrous_held) {
+        Do::Nothing => {}
+        Do::GiveBack => {
+            if let Some(e) = emptied.take() {
+                set_capacity(base, e.vehicle, e.capacity);
+                tracing::info!(capacity = e.capacity, "native input: nitrous given back after the horn key");
+            }
         }
-        (None, _) => {}
+        Do::Empty => {
+            if let Some(vehicle) = vehicle
+                && let Some(capacity) = capacity(base, vehicle).filter(|&capacity| capacity > 0.0)
+            {
+                set_capacity(base, vehicle, 0.0);
+                *emptied = Some(Emptied { vehicle, capacity, frames: 0, held_at: now });
+                tracing::info!(capacity, "native input: nitrous off while the horn key is held");
+            }
+        }
     }
-    if emptied.is_none()
-        && let Some(v) = empty
-        && let Some(cap) = capacity(base, v).filter(|&cap| cap > 0.0)
-    {
-        set_capacity(base, v, 0.0);
-        *emptied = Some((v, cap, 0));
-        tracing::info!(capacity = cap, "native input: nitrous off while the horn key is held");
-    }
+    WAITS.store(emptied.is_some_and(|e| e.frames < CLICK_WAITS), Relaxed);
     drop(emptied);
     let mut muted = MUTED.lock().unwrap_or_else(PoisonError::into_inner);
-    let mute = vehicle.filter(|_| nitrous_held && !horn_held);
+    // Since when the nitrous key is down, and when it last was.
+    static KEY: Mutex<(Option<u64>, u64)> = Mutex::new((None, 0));
+    let mute = {
+        let mut key = KEY.lock().unwrap_or_else(PoisonError::into_inner);
+        if nitrous_held {
+            *key = (key.0.or(Some(now)), now);
+        } else {
+            key.0 = None;
+        }
+        let off = mutes(muted.is_some(), key.0.map(|since| now.saturating_sub(since)), now.saturating_sub(key.1));
+        vehicle.filter(|_| off && !horn_held)
+    };
     if *muted != mute {
         if let Some(old) = muted.take() {
             native(base, SET_HORN_ENABLED, &mut [old[0], old[1], 1]);
@@ -152,5 +212,39 @@ pub fn frame(base: usize, horn_on: bool, front: bool, horn_hash: u32) {
             *muted = Some(v);
         }
         tracing::info!(off = muted.is_some(), "native input: horn off while the nitrous key is held");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_horn_key_never_fires_nitrous_however_long_it_is_held() {
+        let (car, other) = ([7, 0], [8, 0]);
+        assert_eq!(next(None, Some(car), true, false), Do::Empty);
+        assert_eq!(next(None, None, true, false), Do::Nothing, "no nitrous in it");
+        assert_eq!(next(Some((car, 0)), Some(car), true, false), Do::Nothing, "still held");
+        // Let go: not before the game has seen the click go up.
+        assert_eq!(next(Some((car, GIVE_BACK_AFTER - 1)), Some(car), false, false), Do::Nothing);
+        assert_eq!(next(Some((car, GIVE_BACK_AFTER)), Some(car), false, false), Do::GiveBack);
+        for vehicle in [None, Some(other)] {
+            assert_eq!(next(Some((car, 0)), vehicle, true, false), Do::GiveBack, "left it");
+        }
+    }
+
+    #[test]
+    fn the_horn_goes_off_after_the_click_and_on_after_it_is_over() {
+        assert!(!mutes(false, Some(0), 0) && !mutes(false, Some(MUTE_AFTER - 1), 0) && mutes(false, Some(MUTE_AFTER), 0));
+        assert!(mutes(true, Some(0), 0) && mutes(true, None, GIVE_BACK_AFTER - 1) && !mutes(true, None, GIVE_BACK_AFTER));
+        assert!(!mutes(false, None, 0), "a tap");
+    }
+
+    #[test]
+    fn the_nitrous_key_has_its_nitrous_at_once() {
+        let car = [7, 0];
+        assert_eq!(next(None, Some(car), false, true), Do::Nothing);
+        assert_eq!(next(Some((car, 10)), Some(car), false, true), Do::GiveBack);
+        assert_eq!(next(None, Some(car), true, true), Do::Nothing);
     }
 }

@@ -124,6 +124,9 @@ bind-weapon-wheel = Колесо оружия
 bind-wheel-tab = Вкладка колеса оружия
 bind-slot-previous = Предыдущий предмет  (колесо)
 bind-slot-next = Следующий предмет  (колесо)
+bind-wheel-use = Взять предмет  (колесо)
+bind-draw-last = Достать последнее оружие
+bind-put-away = Убрать оружие
 bind-sidearms = Пистолеты
 bind-long-guns = Длинноствольное оружие
 bind-melee-weapon = Холодное оружие
@@ -304,6 +307,8 @@ choice-on = Вкл.
 choice-glide = Скольжение
 choice-touch = Касание
 choice-trackball = Трекбол
+choice-items-keys = Клавиши  (Q / E)
+choice-items-scroll = Колесо мыши
 choice-mouse-camera = Камера  (удерживать: рулить)
 choice-mouse-vehicle = Транспорт  (удерживать: обзор)
 choice-roll = Крен
@@ -335,6 +340,8 @@ set-toggle-aim = Прицел без удержания
 set-toggle-aim-about = Раз — целиться, ещё раз — перестать. В игре оставьте Aiming на Hold.
 set-toggle-interact = Взаимодействие без удержания
 set-toggle-interact-about = Раз — выбрать человека, ещё раз — отпустить. Оставьте Interact на Hold.
+set-wheel-keys = Предметы в колесе оружия
+set-wheel-keys-about = Чем листать предметы в ячейке. Другое переключает вкладку.
 set-car-mouse = Мышь в автомобилях
 set-car-mouse-about = Что делает мышь сама; её клавиша — на вкладке «Клавиши». Камера следует.
 set-car-speed = Авто: чувствительность руля
@@ -419,6 +426,8 @@ change-vehicle-duck = Пригнуться на сиденье
 change-vehicle-duck-why = У этого действия не было клавиши. Удерживайте X в машине, чтобы пригнуться на сиденье.
 change-radio-foot = Радио пешком  (и тише в радио)
 change-radio-foot-why = Удерживайте Q, чтобы открыть радио пешком в наушниках, как в машине; короткое нажатие Q — по-прежнему укрытие. «Тише» теперь на R, так как Q удерживается для меню.
+change-wheel-keys = Клавиши колеса оружия
+change-wheel-keys-why = Q и E листают предметы в ячейке влево и вправо, как стрелки рядом, а R или колесо мыши переключает оружие и предметы. Вернуть прежнее можно в меню в любой момент.
 
 ## The warning page: settings of the game that break the mod
 

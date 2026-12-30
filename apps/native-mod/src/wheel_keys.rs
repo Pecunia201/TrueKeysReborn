@@ -5,6 +5,9 @@
 //! player's carried weapons are read from the inventory and the title's own equip function is
 //! called. How to find and call it is from truekeys (GPL-3.0, research by Night6767).
 //!
+//! `DrawLastWeapon` (the mouse wheel up) takes out the weapon held last, with nothing in the hand only; `PutWeaponAway`
+//! (the wheel down) puts the one in the hand away.
+//!
 //! - `0x5332f0 (equipped, &guid, slot, &options)`: `equipped` is the player's component 0x19
 //!   + 0x10, slot 0 the right hand.
 //! - Component 0x26 `+0x18` is the inventory: `+8` its id, `+0x10` a hash table (`+0x60` groups,
@@ -40,6 +43,15 @@ const FLASHLIGHT: u32 = 0x44e7_75a3;
 /// `WeaponFlashlight`'s place among the keys.
 const FLASHLIGHT_KEY: usize = 10;
 const GRENADE: u32 = 0x34c0_6751;
+/// `DrawLastWeapon`'s place among the keys.
+const LAST_KEY: usize = 11;
+/// And `PutWeaponAway`'s.
+const AWAY_KEY: usize = 12;
+/// A press of it where the key is something else's: no draw this soon after (ms), as the rest of a scroll is that's too.
+const ELSEWHERE_MS: u64 = 400;
+/// And one draw, or one put away, in this long; the other way sooner.
+const DRAWN_MS: u64 = 800;
+const TURNED_MS: u64 = 300;
 
 type Guid = (u64, u64);
 
@@ -280,6 +292,13 @@ pub fn install(base: usize) {
 /// The binoculars are in the player's hand.
 static BINOCULARS_HELD: AtomicBool = AtomicBool::new(false);
 
+/// No weapon or tool is in the player's hand.
+static EMPTY: AtomicBool = AtomicBool::new(false);
+
+pub fn empty_hand() -> bool {
+    EMPTY.load(Ordering::Relaxed)
+}
+
 pub fn binoculars_held() -> bool {
     BINOCULARS_HELD.load(Ordering::Relaxed)
 }
@@ -312,6 +331,94 @@ impl Hand {
     }
 }
 
+/// What was in the hand, the last first.
+static HELD: Mutex<Vec<Guid>> = Mutex::new(Vec::new());
+
+fn note_held(held: &mut Vec<Guid>, item: Option<Guid>) {
+    let Some(guid) = item.filter(|g| held.first() != Some(g)) else { return };
+    held.retain(|g| *g != guid);
+    held.insert(0, guid);
+    held.truncate(8);
+}
+
+/// The weapon held last, of those carried now; else a sidearm, a long gun, something to hit with. Not what is thrown,
+/// nor a tool.
+fn last_weapon(held: &[Guid], items: &[Item]) -> Option<Guid> {
+    let weapon = |i: &&Item| i.kind == CARRIED && (1..=3).contains(&i.class) && !TOOLS.contains(&i.weapon);
+    held.iter()
+        .find(|g| items.iter().filter(weapon).any(|i| i.guid == **g))
+        .copied()
+        .or_else(|| [2, 3, 1].iter().find_map(|class| items.iter().filter(weapon).filter(|i| i.class == *class).min_by_key(|i| (i.place, i.guid)).map(|i| i.guid)))
+}
+
+/// The presses of the two keys: which of them do something.
+struct Scroll {
+    elsewhere: u64,
+    did: u64,
+    away: bool,
+}
+
+impl Scroll {
+    /// `free`: nothing else has the key now; `away`: `PutWeaponAway`'s.
+    fn press(&mut self, free: bool, away: bool, now: u64) -> bool {
+        if !free {
+            self.elsewhere = now;
+            return false;
+        }
+        let wait = if away == self.away { DRAWN_MS } else { TURNED_MS };
+        if now.saturating_sub(self.elsewhere) < ELSEWHERE_MS || now.saturating_sub(self.did) < wait {
+            return false;
+        }
+        (self.did, self.away) = (now, away);
+        true
+    }
+}
+
+static SCROLL: Mutex<Scroll> = Mutex::new(Scroll { elsewhere: 0, did: 0, away: false });
+
+/// What `PutWeaponAway` puts away: a weapon or something to throw, not a tool.
+fn goes_away(items: &[Item], hand: Option<Guid>) -> bool {
+    items.iter().any(|i| Some(i.guid) == hand && matches!(i.kind, CARRIED | THROWN) && !TOOLS.contains(&i.weapon))
+}
+
+/// A press of `PutWeaponAway`. `free`: nothing else has the key now ([`crate::native_input::wheel_is_free`]).
+fn put_away(free: bool) {
+    if !SCROLL.lock().unwrap_or_else(std::sync::PoisonError::into_inner).press(free, true, crate::reborn::now_ms()) {
+        return;
+    }
+    if !crate::middle_finger::on_foot() {
+        return;
+    }
+    let base = BASE.load(Ordering::Relaxed);
+    let (Some(equipped), Some((_, carried))) = (component(base as u64, 0x19), carried(base as u64)) else { return };
+    let hand = in_hand(equipped);
+    if goes_away(&carried, hand) {
+        let said = equip(base, equipped, Pick::Unarmed);
+        tracing::info!(?hand, said, "native input: the weapon is put away");
+    }
+}
+
+/// A press of `DrawLastWeapon`. `free`: nothing else has the key now ([`crate::native_input::wheel_is_free`]).
+fn draw_last(free: bool) {
+    if !SCROLL.lock().unwrap_or_else(std::sync::PoisonError::into_inner).press(free, false, crate::reborn::now_ms()) {
+        return;
+    }
+    // On foot with nothing in the hand, by the title's own word.
+    if !crate::middle_finger::on_foot_unarmed() {
+        return;
+    }
+    let base = BASE.load(Ordering::Relaxed);
+    let (Some(equipped), Some((_, carried))) = (component(base as u64, 0x19), carried(base as u64)) else { return };
+    let hand = in_hand(equipped);
+    // Binoculars, a flashlight, a rod.
+    if carried.iter().any(|i| Some(i.guid) == hand && (i.kind != CARRIED || TOOLS.contains(&i.weapon))) {
+        return;
+    }
+    let pick = last_weapon(&HELD.lock().unwrap_or_else(std::sync::PoisonError::into_inner), &carried).map(Pick::Item);
+    let said = pick.map(|pick| equip(base, equipped, pick));
+    tracing::info!(?hand, ?pick, ?said, carried = carried.len(), "native input: the last weapon is taken out");
+}
+
 /// Each frame, before the keys are fed: whether the binoculars are in the hand.
 fn follow_hand() {
     static HAND: Mutex<Hand> = Mutex::new(Hand { item: None, binoculars: false, tries: 0 });
@@ -319,7 +426,10 @@ fn follow_hand() {
         return;
     }
     let base = BASE.load(Ordering::Relaxed) as u64;
-    let item = component(base, 0x19).and_then(in_hand);
+    let equipped = component(base, 0x19);
+    let item = equipped.and_then(in_hand);
+    EMPTY.store(equipped.is_some() && item.is_none(), Ordering::Relaxed);
+    note_held(&mut HELD.lock().unwrap_or_else(std::sync::PoisonError::into_inner), item);
     let held = HAND.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_binoculars(item, |guid| carried(base)?.1.iter().find(|i| i.guid == guid).map(|i| i.weapon));
     if BINOCULARS_HELD.swap(held, Ordering::Relaxed) != held {
         tracing::info!(on = held, "native input: binoculars in hand (the aim key does not also lock on to talk)");
@@ -328,20 +438,27 @@ fn follow_hand() {
 
 /// Each frame: a press of a slot's key takes what is in that place of the wheel.
 pub fn step() {
-    static WAS: Mutex<[bool; 11]> = Mutex::new([false; 11]);
+    static WAS: Mutex<[bool; 13]> = Mutex::new([false; 13]);
     static MEMORY: Mutex<Memory> = Mutex::new(Memory::new(0));
     static ITEMS_WERE: Mutex<[bool; ITEMS.len()]> = Mutex::new([false; ITEMS.len()]);
     let front = our_window_in_front();
     let (down, items) = native_live::read(|live| {
         let held = |keys: &Vec<u32>| front && keys.iter().any(|&vk| vk_down(vk));
-        (std::array::from_fn::<bool, 11, _>(|n| held(&live.slots[n])), std::array::from_fn::<bool, { ITEMS.len() }, _>(|n| held(&live.items[n])))
+        (std::array::from_fn::<bool, 13, _>(|n| held(&live.slots[n])), std::array::from_fn::<bool, { ITEMS.len() }, _>(|n| held(&live.items[n])))
     });
     let was = std::mem::replace(&mut *WAS.lock().unwrap_or_else(std::sync::PoisonError::into_inner), down);
     let items_were = std::mem::replace(&mut *ITEMS_WERE.lock().unwrap_or_else(std::sync::PoisonError::into_inner), items);
     crate::item_use::follow_wheel();
     follow_hand();
     let play = larp_hle::native::mouse_captured() && !larp_hle::native::wheel_shown();
-    if !play || !ALLOWED.load(Ordering::Relaxed) || !READY.load(Ordering::Relaxed) {
+    let works = play && ALLOWED.load(Ordering::Relaxed) && READY.load(Ordering::Relaxed);
+    if down[LAST_KEY] && !was[LAST_KEY] {
+        draw_last(works && crate::native_input::wheel_is_free());
+    }
+    if down[AWAY_KEY] && !was[AWAY_KEY] {
+        put_away(works && crate::native_input::wheel_is_free());
+    }
+    if !works {
         return;
     }
     if let Some(n) = (0..ITEMS.len()).find(|&n| items[n] && !items_were[n]) {
@@ -354,7 +471,7 @@ pub fn step() {
         }
     }
     let pressed = |n: &usize| down[*n] && !was[*n] && (*n != FLASHLIGHT_KEY || !driving_or_aiming());
-    let Some(key) = (0..down.len()).find(pressed) else { return };
+    let Some(key) = (0..LAST_KEY).find(pressed) else { return };
     let base = BASE.load(Ordering::Relaxed);
     let (Some(equipped), Some((id, carried))) = (component(base as u64, 0x19), carried(base as u64)) else { return };
     let hand = in_hand(equipped);
@@ -443,6 +560,33 @@ mod tests {
         memory.pick(0, &[item(10, CARRIED, 2, 2)], None);
         assert_eq!(memory.pick(0, &[], None), None);
         assert_eq!(memory.pick(0, &[item(12, CARRIED, 2, 2)], None), took(12));
+    }
+
+    #[test]
+    fn the_last_weapon_is_the_one_held_last_and_still_carried() {
+        let items = [item(1, CARRIED, 4, 3), item(2, CARRIED, 2, 2), item(3, CARRIED, 0, 1), item(4, THROWN, 0, 0), item(5, TOOL, 0, 0)];
+        let mut held = Vec::new();
+        assert_eq!(super::last_weapon(&held, &items), Some((1, 2)), "none yet: the sidearm");
+        for guid in [2, 1, 4, 5] {
+            super::note_held(&mut held, Some((1, guid)));
+            super::note_held(&mut held, None);
+        }
+        assert_eq!(held, [(1, 5), (1, 4), (1, 1), (1, 2)]);
+        assert_eq!(super::last_weapon(&held, &items), Some((1, 1)), "not the grenade nor the tool");
+        assert_eq!(super::last_weapon(&held, &items[1..]), Some((1, 2)), "the long gun is gone");
+        assert_eq!(super::last_weapon(&held, &items[2..]), Some((1, 3)));
+        assert_eq!(super::last_weapon(&held, &items[3..]), None);
+    }
+
+    #[test]
+    fn a_scroll_down_puts_a_weapon_away_once_and_no_tool() {
+        let mut s = super::Scroll { elsewhere: 0, did: 0, away: false };
+        assert!(s.press(true, false, 5000) && !s.press(true, false, 5100), "one draw a scroll");
+        assert!(!s.press(true, true, 5200) && s.press(true, true, 5300) && !s.press(true, true, 5900));
+        assert!(!s.press(false, true, 7000) && !s.press(true, true, 7100) && s.press(true, true, 7400), "a menu's scroll");
+        let items = [item(1, CARRIED, 4, 3), item(2, THROWN, 0, 0), Item { weapon: TOOLS[2], ..item(3, CARRIED, 0, 0) }, Item { weapon: FLASHLIGHT, ..item(4, TOOL, 0, 0) }];
+        assert_eq!([1, 2, 3, 4, 5].map(|n| super::goes_away(&items, Some(id(n)))), [true, true, false, false, false]);
+        assert!(!super::goes_away(&items, None));
     }
 
     #[test]

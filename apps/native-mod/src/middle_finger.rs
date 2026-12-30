@@ -75,6 +75,30 @@ fn in_hand() -> Found {
     }
 }
 
+/// The player is on foot; not known counts as no. The title's update thread only.
+pub fn on_foot() -> bool {
+    static READY: OnceLock<bool> = OnceLock::new();
+    let base = BASE.load(Relaxed);
+    if base == 0 || !*READY.get_or_init(|| fits(base, &[PLAYER_PED_ID, VEHICLE_PED_IS_USING])) {
+        return false;
+    }
+    let ped = native(base, PLAYER_PED_ID, &mut []);
+    ped[0] != 0 && native(base, VEHICLE_PED_IS_USING, &mut [ped[0], ped[1], 0])[0] == 0
+}
+
+/// The player is on foot with no weapon in the hand; not known counts as no. The title's update thread only.
+pub fn on_foot_unarmed() -> bool {
+    static READY: OnceLock<bool> = OnceLock::new();
+    let base = BASE.load(Relaxed);
+    if base == 0 || !*READY.get_or_init(|| fits(base, &[PLAYER_PED_ID, IS_PED_ARMED, VEHICLE_PED_IS_USING])) {
+        return false;
+    }
+    let ped = native(base, PLAYER_PED_ID, &mut []);
+    ped[0] != 0
+        && native(base, VEHICLE_PED_IS_USING, &mut [ped[0], ped[1], 0])[0] == 0
+        && native(base, IS_PED_ARMED, &mut [ped[0], ped[1], ARMED_WITH_ANY])[0] & 0xff == 0
+}
+
 /// One key's hold. What it found when it went down stays until it is let go: the left mouse may be held to steer while
 /// a gun is taken out.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

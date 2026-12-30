@@ -559,6 +559,17 @@ const WHEEL_HOLD: f32 = 0.17;
 /// After the wheel's key lets go, the pad's LB stays held this long on the slot it had, whatever the mouse
 /// does: the hand that lets go of Tab nudges the mouse, which moved the selection to the slot beside it.
 const WHEEL_CLOSE: Duration = Duration::from_millis(50);
+/// More than that (ms), for what is still to be pressed there.
+static WHEEL_LONGER: AtomicU32 = AtomicU32::new(0);
+
+pub fn set_wheel_longer(ms: u32) {
+    WHEEL_LONGER.store(ms, Relaxed);
+}
+
+/// Whether the wheel's selection points at a slot (not the middle).
+pub fn wheel_points() -> bool {
+    WHEEL.lock().unwrap_or_else(|e| e.into_inner()).slot.is_some()
+}
 
 /// The mouse's accumulated point, and the way the selection points (none in the middle).
 static WHEEL: Mutex<WheelPoint> = Mutex::new(WheelPoint::NEW);
@@ -591,7 +602,7 @@ impl WheelPoint {
             // Just let go: the slot it was on, if any, held a moment.
             return match self.slot {
                 Some(slot) => {
-                    self.closing = Some((now + WHEEL_CLOSE, slot));
+                    self.closing = Some((now + WHEEL_CLOSE + Duration::from_millis(WHEEL_LONGER.load(Relaxed).into()), slot));
                     true
                 }
                 None => false,
@@ -690,6 +701,17 @@ static MENU_POINTER: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn set_menu_pointer(on: bool) {
     MENU_POINTER.store(on, Relaxed);
+}
+
+/// The arrow on the title's menus, for a window this high; 0 for Windows' own.
+static MENU_ARROW: OnceLock<fn(i32) -> usize> = OnceLock::new();
+
+pub fn set_menu_arrow(arrow: fn(i32) -> usize) {
+    let _ = MENU_ARROW.set(arrow);
+}
+
+pub(crate) fn menu_arrow(high: i32) -> usize {
+    MENU_ARROW.get().map_or(0, |arrow| arrow(high))
 }
 
 /// The mod's own pointer on a shop's camera screen has the mouse, its buttons and its wheel.
@@ -817,8 +839,16 @@ pub fn set_phone_overlay_pad(buttons: u32) {
     PHONE_OVERLAY_PAD.store(buttons, Relaxed);
 }
 
+/// The D-pad the mouse wheel presses in a list of the title's (native-mod's `enter`).
+static LIST_PAD: AtomicU32 = AtomicU32::new(0);
+
+pub fn set_list_pad(way: i32) {
+    // XInput's own up and down are not these: the layer's.
+    LIST_PAD.store(match way { 1 => 0x40, -1 => 0x80, _ => 0 }, Relaxed);
+}
+
 pub(crate) fn phone_overlay_pad() -> u32 {
-    PHONE_OVERLAY_PAD.load(Relaxed)
+    PHONE_OVERLAY_PAD.load(Relaxed) | LIST_PAD.load(Relaxed)
 }
 
 #[cfg(test)]

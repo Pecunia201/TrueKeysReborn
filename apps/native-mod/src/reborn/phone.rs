@@ -6,7 +6,7 @@ pub const GAP_MS: u64 = 120;
 const SECOND_MS: u64 = 100;
 const IDLE_MS: u64 = 120;
 /// See [`Phone::post`].
-const TURN_MS: u64 = 400;
+const TURN_MS: u64 = 600;
 const SOONEST_MS: u64 = 140;
 
 pub type Move = (i32, i32);
@@ -122,9 +122,9 @@ mod tests {
         assert_eq!(go((0, 20), 6, 1000), [(0, 100)]);
         assert!(go((1, -6), 39, 1060).is_empty(), "the mouse put back");
         assert_eq!(go((0, 20), 6, 1390), [(0, 100)], "and on at once");
-        assert_eq!(go((0, -20), 6, 1850), [(0, -100)], "later up as easily as down");
-        assert!(go((0, 20), 11, 1900).is_empty(), "the same the other way");
-        assert_eq!(go((0, 20), 1, 1988), [(0, 100)], "but far enough it is meant");
+        assert_eq!(go((0, -20), 6, 2050), [(0, -100)], "later up as easily as down");
+        assert!(go((0, 20), 11, 2100).is_empty(), "the same the other way");
+        assert_eq!(go((0, 20), 1, 2188), [(0, 100)], "but far enough it is meant");
     }
 
     #[test]

@@ -188,6 +188,11 @@ bind-wheel-tab = Weapon wheel tab
 # Each slice of the wheel can hold several weapons: the one before.
 bind-slot-previous = Previous item in slot  (in weapon wheel)
 bind-slot-next = Next item in slot  (in weapon wheel)
+# In the weapon wheel: takes the item pointed at in hand, or uses it (a snack, a smoke).
+bind-wheel-use = Equip / use item  (in weapon wheel)
+# With nothing in the hand: takes out the weapon that was in it last.
+bind-draw-last = Draw last weapon
+bind-put-away = Put weapon away
 # Takes a pistol in hand; pressed again, the other one. Pistols and other weapons for one hand.
 bind-sidearms = Sidearms
 # The same for the weapons carried on the back: rifles, shotguns.
@@ -447,6 +452,9 @@ choice-glide = Glide
 choice-touch = Touch
 # The mouse on the phone is an old phone's little ball: each move is one step.
 choice-trackball = Trackball
+# What goes through the items of a weapon wheel slot.
+choice-items-keys = Keys  (Q / E)
+choice-items-scroll = Mouse wheel
 # What the mouse moves by itself, and what it does while the key (bind-mouse-steer) is held.
 choice-mouse-camera = Camera  (hold to steer)
 choice-mouse-vehicle = Vehicle  (hold to look)
@@ -497,6 +505,9 @@ set-toggle-aim-about = Press the aim key once to aim, again to stop. Leave the g
 set-toggle-interact = Toggle interact
 # "Interact" and "Hold" are the game's own setting and its value: as the game in your language has them.
 set-toggle-interact-about = Press the interact key once to lock on to someone, again to let go. Leave the game's own Interact on Hold.
+# The weapon wheel holds several items in one slot, and has two pages: "Weapons" and "Items".
+set-wheel-keys = Weapon wheel items
+set-wheel-keys-about = What goes through the items in a slot. The other one switches Weapons / Items.
 # The mouse wheel sets a speed limit in cars, motorcycles and boats. With cruise the vehicle holds a
 # speed by itself.
 set-gas-wheel = Speed limiter and cruise control
@@ -629,6 +640,8 @@ change-vehicle-duck = Duck in the seat
 change-vehicle-duck-why = This had no key. Hold X in a car to duck in your seat.
 change-radio-foot = Radio on foot  (and radio volume down)
 change-radio-foot-why = Hold Q for the radio on foot with headphones on, as in a vehicle; a tap of Q is still cover. Volume down moves to R, as Q is held for the menu.
+change-wheel-keys = Weapon wheel keys
+change-wheel-keys-why = Q and E go left and right through the items in a slot, like the arrows beside it, and R or the mouse wheel switches between Weapons and Items. The menu can switch them back at any time.
 
 ## The warning page: settings of the game that break the mod
 

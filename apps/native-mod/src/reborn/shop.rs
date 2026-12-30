@@ -1,7 +1,7 @@
 //! A mouse pointer on a shop's camera screens and in the wardrobe, where the mouse only turned the camera: what is under
 //! it gets the focus ([`super::hover`]), the left button takes it, the wheel scrolls the list and the right button goes
-//! back. With the middle button held the mouse is the camera's as before, its buttons the zoom. The tuner's garage, in a
-//! vehicle, keeps its camera.
+//! back. With the middle button held the mouse is the camera's as before, its buttons the zoom. The same in a vehicle, at
+//! the tuner's and the motorcycle shop's.
 
 use super::{cursor, hover, lock, now_ms};
 use crate::native_live;
@@ -94,13 +94,20 @@ static OUT: AtomicBool = AtomicBool::new(false);
 static KEYS: [AtomicU32; 4] = [const { AtomicU32::new(0) }; 4];
 static UNTIL: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 
+/// Such a screen is up, whoever has the mouse.
+static MIRROR: AtomicBool = AtomicBool::new(false);
+
+pub fn mirror() -> bool {
+    MIRROR.load(Relaxed)
+}
+
 fn down(vk: u32) -> bool {
     // SAFETY: a plain query.
     unsafe { GetAsyncKeyState(vk as i32) < 0 }
 }
 
 /// The first of `keys` that is a plain key of the keyboard.
-fn plain(keys: Option<&Vec<u32>>) -> u32 {
+pub fn plain(keys: Option<&Vec<u32>>) -> u32 {
     keys.and_then(|keys| keys.iter().copied().find(|&vk| matches!(vk, 0x08 | 0x09 | 0x0C..=0xFF))).unwrap_or(0)
 }
 
@@ -108,8 +115,9 @@ fn plain(keys: Option<&Vec<u32>>) -> u32 {
 /// the pointer has the mouse.
 pub fn step(mirror: bool) -> bool {
     let now = now_ms();
-    let window = if mirror && super::super::native_input::our_window_in_front() && larp_hle::steering::driven().is_none() { crate::window::in_front() } else { None };
+    let window = if mirror && super::super::native_input::our_window_in_front() { crate::window::in_front() } else { None };
     let mut s = lock(&STATE);
+    MIRROR.store(mirror, Relaxed);
     let up = s.panel.update(window.is_some(), now);
     if up && !s.up {
         hover::PANEL_ITEMS.store(0, Relaxed);

@@ -124,6 +124,9 @@ bind-weapon-wheel = Rueda de armas
 bind-wheel-tab = Pestaña de la rueda de armas
 bind-slot-previous = Objeto anterior  (rueda de armas)
 bind-slot-next = Objeto siguiente  (rueda de armas)
+bind-wheel-use = Usar objeto  (rueda de armas)
+bind-draw-last = Sacar la última arma
+bind-put-away = Guardar arma
 bind-sidearms = Armas cortas
 bind-long-guns = Armas largas
 bind-melee-weapon = Arma cuerpo a cuerpo
@@ -304,6 +307,8 @@ choice-on = Sí
 choice-glide = Deslizar
 choice-touch = Táctil
 choice-trackball = Trackball
+choice-items-keys = Teclas  (Q / E)
+choice-items-scroll = Rueda del ratón
 choice-mouse-camera = Cámara  (mantener: conducir)
 choice-mouse-vehicle = Vehículo  (mantener: mirar)
 choice-roll = Alabeo
@@ -335,6 +340,8 @@ set-toggle-aim = Apuntar sin mantener
 set-toggle-aim-about = Pulsa una vez para apuntar y otra para dejarlo. En el juego, deja Aiming en Hold.
 set-toggle-interact = Interactuar sin mantener
 set-toggle-interact-about = Pulsa una vez para fijar a alguien y otra para soltarlo. Deja Interact en Hold.
+set-wheel-keys = Objetos de la rueda de armas
+set-wheel-keys-about = Lo que recorre los objetos de un hueco. Lo otro cambia de pestaña.
 set-car-mouse = Ratón en coches
 set-car-mouse-about = Lo que hace el ratón solo; su tecla está en la pestaña Teclas. La cámara te sigue.
 set-car-speed = Coche: sensibilidad de la dirección
@@ -418,6 +425,8 @@ change-vehicle-duck = Agacharse en el asiento
 change-vehicle-duck-why = No tenía tecla. Mantén X en un coche para agacharte en el asiento.
 change-radio-foot = Radio a pie  (y bajar el volumen)
 change-radio-foot-why = Mantén Q para la radio a pie con los auriculares puestos, como en un vehículo; un toque de Q sigue siendo cubrirse. Bajar el volumen pasa a R, porque Q se mantiene para el menú.
+change-wheel-keys = Teclas de la rueda de armas
+change-wheel-keys-why = Q y E van a izquierda y derecha por los objetos de un hueco, como las flechas de al lado, y R o la rueda del ratón cambian entre armas y objetos. Puedes volver a lo anterior en el menú cuando quieras.
 
 ## The warning page: settings of the game that break the mod
 

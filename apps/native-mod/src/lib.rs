@@ -40,6 +40,7 @@ mod native_meditation;
 mod presets;
 mod prompt_rebind;
 mod reborn;
+mod punch;
 mod vehicle_menu;
 
 mod image;
@@ -52,6 +53,9 @@ mod photo;
 mod prompts;
 mod setup;
 mod wardrobe;
+mod keypad;
+mod enter;
+mod wheel_click;
 mod wheel_keys;
 mod blinkers;
 mod chords;

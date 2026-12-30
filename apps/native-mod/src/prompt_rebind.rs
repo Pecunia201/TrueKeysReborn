@@ -224,7 +224,7 @@ fn log_once(set: usize, rebound: Option<&Rebound>) {
     static SEEN: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
     let of = match rebound {
         Some(rebound) => rebound.action.clone(),
-        None => format!("{:x?}", set_sources(set)),
+        None => format!("{:x?} set={set:#x}", set_sources(set)),
     };
     let mut seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
     if seen.len() < 400 && seen.insert(of.clone()) {
@@ -246,6 +246,7 @@ unsafe extern "win64" fn walk(sources: usize, list: usize, flag: usize) -> usize
         .get(&(sources as u64))
         .cloned();
     log_once(sources, rebound.as_ref());
+    crate::enter::drawn(&set_sources(sources), false);
     // SAFETY: the list the original has just filled; 6 numbers precede the count.
     let icons = unsafe { &mut *(list as *mut [i32; LIST_ROOM as usize]) };
     let after = count();
@@ -268,6 +269,29 @@ unsafe extern "win64" fn walk(sources: usize, list: usize, flag: usize) -> usize
         // SAFETY: as above.
         unsafe { ((list + LIST_COUNT) as *mut i32).write(after + 1) };
         return (after + 1) as usize;
+    }
+    // The radio's rows go by the mouse up / down, a source the title has no picture for: only the black disc under it showed.
+    if caps
+        && after == before
+        && (0..LIST_ROOM).contains(&after)
+        && larp_game::prompts::has_vertical_move_icon()
+        && set_sources(sources).into_iter().any(crate::native_input::radio_rows)
+    {
+        icons[after as usize] = larp_game::prompts::VERTICAL_MOVE_ICON as i32;
+        // SAFETY: as above.
+        unsafe { ((list + LIST_COUNT) as *mut i32).write(after + 1) };
+        return (after + 1) as usize;
+    }
+    // A drink in the hand: the left button is its key too, and shown for it. Not told to `enter`: it asks for no click.
+    if caps
+        && !larp_hle::native::game_menu()
+        && crate::punch::shows(&set_sources(sources), crate::native_input::NO_SOURCE, crate::native_input::mapping_on)
+        && let Some(icon) = larp_game::prompts::icon_for_key(0x01)
+        && let Some(new_count) = swap(icons, before, after, icon as i32)
+    {
+        // SAFETY: as above.
+        unsafe { ((list + LIST_COUNT) as *mut i32).write(new_count) };
+        return new_count as usize;
     }
     // The address may since hold another set.
     let zooms = rebound.as_ref().is_some_and(|r| crate::native_input::blocks_scope_zoom_pad_keys(r.hash));
@@ -301,6 +325,9 @@ unsafe extern "win64" fn walk(sources: usize, list: usize, flag: usize) -> usize
         }
         return result;
     };
+    if key == 0x01 {
+        crate::enter::drawn(&[], true);
+    }
     let icon = larp_game::prompts::icon_for_key(key);
     let (true, Some(icon)) = (caps, icon) else {
         return result;

@@ -124,6 +124,9 @@ bind-weapon-wheel = Ruota delle armi
 bind-wheel-tab = Scheda della ruota delle armi
 bind-slot-previous = Oggetto precedente  (ruota delle armi)
 bind-slot-next = Oggetto successivo  (ruota delle armi)
+bind-wheel-use = Usa oggetto  (ruota delle armi)
+bind-draw-last = Estrai l'ultima arma
+bind-put-away = Riponi l'arma
 bind-sidearms = Pistole
 bind-long-guns = Armi lunghe
 bind-melee-weapon = Arma da mischia
@@ -304,6 +307,8 @@ choice-on = Sì
 choice-glide = Scorri
 choice-touch = Touch
 choice-trackball = Trackball
+choice-items-keys = Tasti  (Q / E)
+choice-items-scroll = Rotellina
 choice-mouse-camera = Visuale  (tieni premuto: guida)
 choice-mouse-vehicle = Veicolo  (tieni premuto: guarda)
 choice-roll = Rollio
@@ -335,6 +340,8 @@ set-toggle-aim = Mira senza tenere premuto
 set-toggle-aim-about = Premi una volta per mirare, ancora per smettere. Nel gioco lascia Aiming su Hold.
 set-toggle-interact = Interagisci senza tenere premuto
 set-toggle-interact-about = Premi una volta per agganciare qualcuno, ancora per lasciarlo. Lascia Interact su Hold.
+set-wheel-keys = Oggetti nella ruota delle armi
+set-wheel-keys-about = Ciò che scorre gli oggetti di uno slot. L'altro cambia scheda.
 set-car-mouse = Mouse in auto
 set-car-mouse-about = Cosa fa il mouse da solo; il suo tasto è nella scheda Tasti. In guida la visuale segue.
 set-car-speed = Auto: sensibilità dello sterzo
@@ -418,6 +425,8 @@ change-vehicle-duck = Abbassati sul sedile
 change-vehicle-duck-why = Non aveva un tasto. Tieni premuto X in auto per abbassarti sul sedile.
 change-radio-foot = Radio a piedi  (e volume radio giù)
 change-radio-foot-why = Tieni premuto Q per la radio a piedi con le cuffie, come in un veicolo; un tocco di Q resta il riparo. Il volume giù passa a R, perché Q è tenuto premuto per il menu.
+change-wheel-keys = Tasti della ruota delle armi
+change-wheel-keys-why = Q ed E scorrono a sinistra e a destra gli oggetti di uno slot, come le frecce accanto, e R o la rotellina passa da armi a oggetti. Dal menu puoi tornare indietro quando vuoi.
 
 ## The warning page: settings of the game that break the mod
 

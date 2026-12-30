@@ -175,7 +175,7 @@ pub(crate) fn take() -> Option<(Vec<Card>, String)> {
 
 /// `text` with the line `name` given `value`; a missing one goes before the first of `near` the file has, else at
 /// its end, under `comment`.
-fn with_line(text: &str, name: &str, value: &str, near: &[&str], comment: &str) -> String {
+pub(super) fn with_line(text: &str, name: &str, value: &str, near: &[&str], comment: &str) -> String {
     if value_of(text, name).is_some() {
         return binds::with_value(text, name, value);
     }

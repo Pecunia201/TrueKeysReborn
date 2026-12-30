@@ -159,7 +159,8 @@ const QUICK: f32 = 2.0;
 const EDGE: f32 = 0.03;
 /// Once it was there this long: not for one that only shot past what it was to go to.
 const EDGE_WAIT_US: u64 = 150_000;
-/// Gaps between items so wide (the phone's units) are gone over ([`over_gap`]) once the pointer is so far in them, if it
+/// Gaps between items wider than the first (the phone's units) are gone over ([`over_gap`]) once the pointer is so far in
+/// them; wider than the second, only onto what shows: a page's next button may be scrolled out. Both if the pointer
 /// moved this shortly before.
 const GAP: [f32; 2] = [24.0, 180.0];
 const GAP_IN: f32 = 6.0;
@@ -1085,7 +1086,7 @@ struct Over {
 
 impl Over {
     /// Whether `below` is out of reach now. `covers`: of `above`, if it is there, whether it is on it.
-    /// `beside`: both are parts of one page that scrolls (two headings with messages), and none opens over the other.
+    /// `beside`: both are parts of one page (two headings with messages), and none opens over the other.
     fn hides(&mut self, covers: Option<bool>, beside: bool, now: u64) -> bool {
         match covers {
             Some(true) => {
@@ -1143,6 +1144,16 @@ fn covers(above: &[[f32; 4]], below: &[[f32; 4]]) -> bool {
     above.iter().any(|&a| below.iter().any(|&b| a[2] * a[3] < b[2] * b[3] && beside(centre(a), b) == 0.0))
 }
 
+/// The rows of one page under two headings (the vehicles out, and those in the garage), though each part is a list of
+/// its own: in one column, as wide and high as each other, one part wholly over the other.
+fn one_column(a: &[[f32; 4]], b: &[[f32; 4]]) -> bool {
+    let Some(&[x, _, w, h]) = a.first() else { return false };
+    let alike = |r: &[f32; 4]| (r[0] - x).abs() < 4.0 && (r[2] - w).abs() < 4.0 && (r[3] - h).abs() < 4.0;
+    let ends = |rows: &[[f32; 4]]| rows.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |e, r| (e.0.min(r[1]), e.1.max(r[1] + r[3])));
+    let ((a0, a1), (b0, b1)) = (ends(a), ends(b));
+    !b.is_empty() && w > h && a.iter().chain(b).all(alike) && (a1 <= b0 || b1 <= a0)
+}
+
 /// Of `lists`, the controllers the finger cannot reach: the title opened another over them, which is still there.
 /// The arrows do not go there either, and what was opened no longer works once what is behind it was left: the house
 /// to buy is the one selected there.
@@ -1172,7 +1183,8 @@ unsafe fn covered(base: usize, lists: &[(u64, u64)]) -> Vec<u64> {
             of(a).iter().any(|&(i, p)| covers(&[p], &below) && !inside(i, b))
         });
         let page = scroller_of(base, b);
-        let beside = page.is_some() && list(o.above).is_some_and(|a| scroller_of(base, a) == page);
+        let rows = |w: u64| known.iter().find(|k| k.0 == w).map_or(Vec::new(), |k| k.1.iter().map(|i| i.1).filter(|p| p[2] > 1.0 && p[3] > 1.0).collect::<Vec<_>>());
+        let beside = list(o.above).is_some_and(|a| page.is_some() && scroller_of(base, a) == page || one_column(&rows(a), &rows(b)));
         if o.hides(covers, beside, now) && !found.contains(&o.below) {
             found.push(o.below);
         }
@@ -1214,18 +1226,24 @@ fn again(base: usize, screens: u64, w: u64, now: u64) {
 }
 
 /// Where the pointer `at` goes on, in a gap between two of `places` one over the other that is wider than those between
-/// the items of a list: at the other side of it, the way it moves (`down` or up).
-fn over_gap([x, y]: [f32; 2], places: &[[f32; 4]], down: bool) -> Option<f32> {
-    let there = || places.iter().filter(|p| p[2] > 1.0 && p[3] > 1.0 && x >= p[0] && x <= p[0] + p[2]);
+/// the items of a list: at the other side of it, the way it moves (`down` or up); and whether it is a wide one.
+fn over_gap([x, y]: [f32; 2], places: &[[f32; 4]], down: bool) -> Option<(f32, bool)> {
+    let real = || places.iter().filter(|p| p[2] > 1.0 && p[3] > 1.0);
+    // Unseen, it may be off to a side of all of them.
+    let (left, right) = real().fold((f32::INFINITY, f32::NEG_INFINITY), |e, p| (e.0.min(p[0]), e.1.max(p[0] + p[2])));
+    let x = x.min(right).max(left);
+    let there = || real().filter(|p| x >= p[0] && x <= p[0] + p[2]);
     if there().any(|p| y >= p[1] && y <= p[1] + p[3]) {
         return None;
     }
     let over = there().map(|p| p[1] + p[3]).filter(|&b| b < y).max_by(f32::total_cmp)?;
     let under = there().map(|p| p[1]).filter(|&t| t > y).min_by(f32::total_cmp)?;
-    if !(GAP[0]..=GAP[1]).contains(&(under - over)) {
+    let gap = under - over;
+    if gap < GAP[0] {
         return None;
     }
-    if down { (y - over > GAP_IN).then_some(under + 1.0) } else { (under - y > GAP_IN).then_some(over - 1.0) }
+    let to = if down { (y - over > GAP_IN).then_some(under + 1.0) } else { (under - y > GAP_IN).then_some(over - 1.0) };
+    to.map(|to| (to, gap > GAP[1]))
 }
 
 /// How far `at` is from `place`, 0 in it.
@@ -1423,11 +1441,21 @@ fn point(base: usize, screens: u64) {
     }
     if unseen() && state().wheeled.1 >= EDGE_AGAIN && now.saturating_sub(finger.moved_at) < MOVED_US {
         // A heading between two items is no further than one item from the next.
-        let places: Vec<[f32; 4]> = found.iter().flat_map(|f| f.2.iter()).filter_map(|&w| unsafe { widget_bounds(base, w) }).collect();
+        let of: Vec<(u64, [f32; 4])> = found.iter().flat_map(|f| f.2.iter()).filter_map(|&w| unsafe { widget_bounds(base, w) }.map(|p| (w, p))).collect();
+        let places: Vec<[f32; 4]> = of.iter().map(|i| i.1).collect();
+        let down = state().down;
+        let shows = |y: f32| {
+            (0.0..view.screen[1]).contains(&y)
+                && of.iter().any(|&(w, p)| {
+                    let to = [centre(p)[0], y];
+                    // SAFETY: as above.
+                    p[2] > 1.0 && p[3] > 1.0 && beside(to, p) == 0.0 && unsafe { in_view(base, w, to) }
+                })
+        };
+        let to = over_gap(at, &places, down).filter(|&(y, wide)| !wide || shows(y));
         let mut st = state();
-        let down = st.down;
         if let Some(f) = &mut st.finger
-            && let Some(y) = over_gap(at, &places, down)
+            && let Some((y, _)) = to
         {
             f.at[1] = view.in_app([at[0], y])[1];
             // From there it is looked at again.
@@ -2670,11 +2698,34 @@ mod tests {
     fn a_heading_between_two_messages_is_gone_over() {
         // Two messages 11 apart, a heading, and another.
         let places = [[24.0, 100.0, 464.0, 117.0], [24.0, 228.0, 464.0, 117.0], [24.0, 410.0, 464.0, 117.0]];
-        let at = |y: f32, down: bool| over_gap([200.0, y], &places, down);
+        let at = |y: f32, down: bool| over_gap([200.0, y], &places, down).map(|g| g.0);
         assert_eq!([at(150.0, true), at(222.0, true), at(222.0, false)], [None; 3], "on one, or between two as ever");
         assert_eq!([at(348.0, true), at(354.0, true)], [None, Some(411.0)]);
         assert_eq!([at(407.0, false), at(400.0, false)], [None, Some(344.0)]);
         assert_eq!([at(60.0, true), at(560.0, true)], [None; 2], "nothing beyond");
+        assert_eq!([over_gap([5.0, 354.0], &places, true), over_gap([505.0, 400.0], &places, false)].map(|g| g.map(|g| g.0)), [Some(411.0), Some(344.0)], "off to a side");
+    }
+
+    #[test]
+    fn however_far_apart_two_buttons_are_it_is_one_move() {
+        // A contact, and what can be done with it at the foot of the screen (2026-12-29).
+        let places = [[23.0, 64.0, 465.0, 120.0], [23.0, 316.0, 465.0, 120.0], [23.0, 846.0, 465.0, 70.0], [23.0, 927.0, 465.0, 70.0]];
+        let at = |y: f32, down: bool| over_gap([200.0, y], &places, down);
+        assert_eq!([at(440.0, true), at(444.0, true)], [None, Some((847.0, true))]);
+        assert_eq!([at(843.0, false), at(838.0, false)], [None, Some((435.0, true))]);
+        assert_eq!([at(192.0, true), at(308.0, false)], [Some((317.0, false)), Some((183.0, false))]);
+        assert_eq!(at(920.0, true), None, "between the two buttons as ever");
+    }
+
+    #[test]
+    fn the_garage_is_on_the_page_of_the_vehicles_out() {
+        // As the app has them (2026-12-29): two rows, a heading, four more.
+        let rows = |from: f32, n: u8| (0..n).map(|i| [19.0, from + 128.0 * f32::from(i), 474.0, 117.0]).collect::<Vec<_>>();
+        let (out, garage) = (rows(114.5, 2), rows(443.5, 4));
+        assert!(super::one_column(&out, &garage) && super::one_column(&garage, &out));
+        assert!(!super::one_column(&out, &rows(200.0, 4)), "one over the other");
+        assert!(!super::one_column(&out, &[[19.0, 443.5, 474.0, 60.0]]) && !super::one_column(&out, &[[140.0, 443.5, 230.0, 117.0]]), "a menu's buttons");
+        assert!(!super::one_column(&out, &[]) && !super::one_column(&[], &garage));
     }
 
     #[test]

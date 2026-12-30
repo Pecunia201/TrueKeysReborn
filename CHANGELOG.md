@@ -2,6 +2,46 @@
 
 Each version's section is the text of its release page.
 
+## 2.0.5
+
+**Left click now does what you'd expect in many more places, and the weapon wheel has new keys.** `Space` still works everywhere
+it did.
+
+**Weapon wheel** (hold `Tab`)
+
+- **`R` or the mouse wheel switches between Weapons and Items**, `Q` and `E` go through the items in a slot. Rather have the
+  old way? Pick it under "Weapon wheel items" in the menu.
+- **Take an item with a left click, or by letting go of `Tab` on it.**
+- **With the wheel closed, scroll up to take out your last weapon and scroll down to put it away.**
+
+**On foot**
+
+- **Left click punches** when your hands are empty: tap for a light punch, hold for a heavy one. `R` still does it too.
+- **Hold `Q` or left click to eat or drink to the end.** A tap is one bite or sip. With headphones on, holding `Q` opened the
+  radio instead. With a weapon in your hand, left click still shoots.
+- **`Space` opens the parachute too.**
+
+**Lists, shops and menus**
+
+- **Lists in the world, such as a fridge's, take the mouse wheel and a left click.** So do other choices, such as on a phone
+  that lies on a table.
+- **The mouse pointer works in vehicle shops**, and our own arrow shows in the pause menu.
+- **`Enter` selects** beside `Space`.
+- **Left click selects in the vehicle menu** (hold `Q`).
+- **Keypads:** just type the number. Or use the mouse or the arrow keys, and right click to leave.
+- **On the map, `F` is its extra action**, such as inviting someone to a place.
+
+**Vehicles**
+
+- **`Shift` is nitrous and `E` only honks**, in a car that has nitrous.
+
+**Phone**
+
+- The mouse goes over the gaps between buttons in one move, however wide they are.
+
+To update, close the game and replace `native_input.dll`; your keys stay. The menu asks once whether you want the new weapon
+wheel keys.
+
 ## 2.0.4
 
 - **The phone has no dot any more.** The mouse is a pointer you don't see, as free as the one on your desktop: what it

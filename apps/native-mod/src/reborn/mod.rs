@@ -52,6 +52,7 @@ pub fn now_ms() -> u64 {
 
 /// Before the title runs and before any hook of ours is in its code.
 pub fn install(base: usize) {
+    larp_hle::native::set_menu_arrow(cursor::for_menus);
     if hover::check(base) {
         larp_hle::mouselook::before_menus(frame);
         larp_hle::mouselook::after_menus(shop::up, shop::after);

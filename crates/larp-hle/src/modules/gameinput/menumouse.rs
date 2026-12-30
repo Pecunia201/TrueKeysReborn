@@ -483,6 +483,15 @@ fn client(hwnd: *mut std::ffi::c_void) -> Option<(i32, i32)> {
         .then_some((rect.right, rect.bottom))
 }
 
+/// The arrow over the title's menus: the mod's, else Windows' own.
+pub(super) fn arrow(hwnd: *mut std::ffi::c_void) -> wm::HCURSOR {
+    match client(hwnd).map_or(0, |(_, high)| crate::native::menu_arrow(high)) {
+        // SAFETY: a system cursor.
+        0 => unsafe { wm::LoadCursorW(std::ptr::null_mut(), wm::IDC_ARROW) },
+        own => own as wm::HCURSOR,
+    }
+}
+
 /// Whether the Windows pointer is where the map's own cursor ring follows it and stands for it, so that only the
 /// ring shows: all of the map, on a wide picture too, but not the bar of the tabs, which covers the ring.
 pub(super) fn pointer_on_map(hwnd: *mut std::ffi::c_void) -> bool {

@@ -2931,7 +2931,7 @@ unsafe fn scan_lists(base: usize, w: u64, depth: u32, out: &mut Vec<(u64, Vec<Me
             return;
         }
         let kids = widget_kids(base, w);
-        if kids.iter().filter(|&&c| widget_visible(c) && has_row_highlight(base, c)).count() >= 2
+        if kids.iter().filter(|&&c| widget_shown(c) && has_row_highlight(base, c)).count() >= 2
             && let Some(rows) = list_rows(base, w)
         {
             out.push((w, rows));
@@ -3837,7 +3837,8 @@ unsafe fn list_rows(base: usize, l: u64) -> Option<Vec<MenuRow>> {
     unsafe {
         for c in widget_kids(base, l) {
             let kids = widget_kids(base, c);
-            if !widget_visible(c) || kids.len() < 2 {
+            // A locked one too (Save in a mission): it can have the focus, and counts for the title.
+            if !widget_shown(c) || kids.len() < 2 {
                 continue;
             }
             let Some(h) = kids.iter().copied().find(|&k| (k as *const u64).read_unaligned() == hl_vt) else { continue };

@@ -3244,9 +3244,9 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam: 
                 // One pointer on the map: its own ring, not the Windows arrow on top of it (beside the map's
                 // interface the arrow stays).
                 let ring_only = ui == UiMode::Map && super::menumouse::pointer_on_map(hwnd);
-                // SAFETY: plain Win32 calls on the window's thread; a system cursor or none.
+                // SAFETY: plain Win32 calls on the window's thread; a cursor that stays, or none.
                 unsafe {
-                    wm::SetCursor(if ring_only { std::ptr::null_mut() } else { wm::LoadCursorW(std::ptr::null_mut(), wm::IDC_ARROW) })
+                    wm::SetCursor(if ring_only { std::ptr::null_mut() } else { super::menumouse::arrow(hwnd) })
                 };
                 return Some(1);
             }

@@ -1,6 +1,7 @@
 //! What the mouse does while a key is held.
 //! - The radio on foot shares the cover key: a tap takes cover (once let go), held it opens the radio's menu. Only while
-//!   there is a radio to open (headphones on), not while aiming; else the key is the cover's as ever.
+//!   there is a radio to open (headphones on), not while aiming, nor with something to eat or drink in the hand: held,
+//!   the key is that to its end. Else the key is the cover's as ever.
 //! - The radio's menu, on foot and in a vehicle: the mouse sideways goes through the stations, up / down through the
 //!   menu's rows.
 //! - The character picker: a flick of the mouse to a side is the next character. The camera stays. A tap of its key is
@@ -22,6 +23,8 @@ const PRESS_MS: u64 = 90;
 const PUSH_MS: u64 = 60;
 /// The controller's RB.
 const COVER: u32 = 0x300b;
+/// On while there is something to eat or drink in the hand (live, 2026-12-30). Its name is not known.
+pub const SIP: u32 = 0xb3fa_ec5a;
 /// The controller's D-pad down: a tap shows the minimap.
 const MINIMAP: u32 = 0x3002;
 const NAMES: [&str; 6] = [
@@ -93,8 +96,13 @@ static SWITCHING: AtomicBool = AtomicBool::new(false);
 
 pub fn note_active(on: impl Fn(u32) -> bool) {
     let [open, _, previous, next, ..] = *hashes();
-    MAY_OPEN.store(on(open), Relaxed);
+    MAY_OPEN.store(opens(on(open), on(SIP)), Relaxed);
     STATIONS.store(on(previous) || on(next), Relaxed);
+}
+
+/// Whether the shared key held is the radio.
+fn opens(radio: bool, sips: bool) -> bool {
+    radio && !sips
 }
 
 /// The key the radio on foot shares with the cover, if it does.
@@ -204,7 +212,7 @@ pub fn radio(motion: Option<(i32, i32)>) -> [f32; 2] {
 
 #[cfg(test)]
 mod tests {
-    use super::{COVER, HOLD_MS, MINIMAP, NAMES, PRESS_MS, Shared, picker_key, shared_key};
+    use super::{COVER, HOLD_MS, MINIMAP, NAMES, PRESS_MS, Shared, opens, picker_key, shared_key};
     use crate::native_input::{DEFAULT_BINDINGS, action_hash, pad_source};
     use crate::native_live::{Standin, parse};
 
@@ -224,6 +232,17 @@ mod tests {
         assert!(key.held(3000));
         key.step(false, false, 3100);
         assert_eq!((key.held(3100), key.tapped(3100)), (false, None), "no cover after the radio");
+    }
+
+    #[test]
+    fn with_a_drink_in_the_hand_the_key_held_is_the_drinks() {
+        assert!(opens(true, false) && !opens(true, true) && !opens(false, false));
+        let mut key = Shared::new();
+        for now in [1000, 1000 + HOLD_MS, 9000] {
+            key.step(true, opens(true, true), now);
+            // `None`: as ever, so the controller's button is held as long as the key.
+            assert_eq!((key.held(now), key.tapped(now)), (false, None));
+        }
     }
 
     #[test]

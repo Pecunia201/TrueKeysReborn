@@ -1,7 +1,8 @@
 //! The mouse pointer in shops and the wardrobe: a picture drawn here, in a small window of its own over the game,
-//! where the Windows cursor is hidden.
+//! where the Windows cursor is hidden. On the title's menus the same picture is the Windows cursor itself.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// The arrow, its tip first; 1 = the picture's side.
@@ -75,6 +76,13 @@ struct BitmapInfo {
     bits: u16,
     rest: [u32; 7],
 }
+#[repr(C)]
+struct IconInfo {
+    icon: i32,
+    tip: [u32; 2],
+    mask: usize,
+    colour: usize,
+}
 #[link(name = "user32")]
 unsafe extern "system" {
     fn GetClientRect(hwnd: usize, rect: *mut [i32; 4]) -> i32;
@@ -85,6 +93,7 @@ unsafe extern "system" {
     fn SetWindowPos(hwnd: usize, after: isize, x: i32, y: i32, w: i32, h: i32, flags: u32) -> i32;
     fn UpdateLayeredWindow(hwnd: usize, to: usize, at: *const [i32; 2], size: *const [i32; 2], from: usize, src: *const [i32; 2], key: u32, blend: *const [u8; 4], flags: u32) -> i32;
     fn PeekMessageW(msg: *mut [usize; 6], hwnd: usize, from: u32, to: u32, remove: u32) -> i32;
+    fn CreateIconIndirect(info: *const IconInfo) -> usize;
     fn DispatchMessageW(msg: *const [usize; 6]) -> isize;
 }
 #[link(name = "gdi32")]
@@ -92,6 +101,7 @@ unsafe extern "system" {
     fn CreateCompatibleDC(dc: usize) -> usize;
     fn CreateDIBSection(dc: usize, info: *const BitmapInfo, usage: u32, bits: *mut *mut u8, section: usize, offset: u32) -> usize;
     fn SelectObject(dc: usize, object: usize) -> usize;
+    fn CreateBitmap(w: i32, h: i32, planes: u32, bits: u32, data: *const u8) -> usize;
     fn DeleteObject(object: usize) -> i32;
     fn DeleteDC(dc: usize) -> i32;
 }
@@ -114,6 +124,42 @@ pub fn show(hwnd: usize) {
     if hwnd != 0 && !STARTED.swap(true, Ordering::AcqRel) {
         std::thread::spawn(|| unsafe { run() });
     }
+}
+
+/// The same arrow as a Windows cursor, for a window this high; 0 if it cannot be made. One per size, kept: the
+/// window may still show it.
+pub fn for_menus(high: i32) -> usize {
+    static MADE: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());
+    let side = side(high);
+    let mut made = MADE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(&(_, cursor)) = made.iter().find(|m| m.0 == side) {
+        return cursor;
+    }
+    // SAFETY: the picture is `side` by `side`.
+    let cursor = unsafe { windows_cursor(side) };
+    if cursor == 0 {
+        tracing::warn!(side, "menu mouse: our arrow could not be made, Windows' own shows");
+    }
+    made.push((side, cursor));
+    cursor
+}
+
+unsafe fn windows_cursor(side: usize) -> usize {
+    let (n, p) = (side as i32, picture(side, false));
+    // The picture's alpha shapes it; the mask has to be there, and is all clear.
+    let clear = vec![0xffu8; side.div_ceil(16) * 2 * side];
+    let mask = CreateBitmap(n, n, 1, 1, clear.as_ptr());
+    let colour = CreateBitmap(n, n, 1, 32, p.as_ptr());
+    let mut cursor = 0;
+    if mask != 0 && colour != 0 {
+        cursor = CreateIconIndirect(&IconInfo { icon: 0, tip: [tip(side) as u32; 2], mask, colour });
+    }
+    for bitmap in [mask, colour] {
+        if bitmap != 0 {
+            DeleteObject(bitmap);
+        }
+    }
+    cursor
 }
 
 /// The window's thread: a picture that lets every click through and never takes the focus.
@@ -194,6 +240,13 @@ mod tests {
         assert_eq!(at(0.02, 0.9)[3], 0);
         // Premultiplied: no colour above its alpha.
         assert!(picture(34, true).chunks(4).all(|c| c[..3].iter().all(|&v| v <= c[3])));
+    }
+
+    #[test]
+    fn the_menus_arrow_is_a_windows_cursor_made_once_for_each_size() {
+        let (small, big) = (for_menus(1080), for_menus(2160));
+        assert!(small != 0 && big != 0 && small != big, "{}", std::io::Error::last_os_error());
+        assert_eq!((for_menus(1080), for_menus(2160)), (small, big));
     }
 
     #[test]

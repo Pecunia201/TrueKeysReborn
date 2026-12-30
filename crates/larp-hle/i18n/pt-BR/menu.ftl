@@ -124,6 +124,9 @@ bind-weapon-wheel = Roda de armas
 bind-wheel-tab = Aba da roda de armas
 bind-slot-previous = Item anterior  (roda de armas)
 bind-slot-next = Próximo item  (roda de armas)
+bind-wheel-use = Usar item  (roda de armas)
+bind-draw-last = Sacar a última arma
+bind-put-away = Guardar arma
 bind-sidearms = Armas curtas
 bind-long-guns = Armas longas
 bind-melee-weapon = Arma branca
@@ -304,6 +307,8 @@ choice-on = Sim
 choice-glide = Deslizar
 choice-touch = Toque
 choice-trackball = Trackball
+choice-items-keys = Teclas  (Q / E)
+choice-items-scroll = Roda do mouse
 choice-mouse-camera = Câmera  (segurar: dirigir)
 choice-mouse-vehicle = Veículo  (segurar: olhar)
 choice-roll = Rolagem
@@ -335,6 +340,8 @@ set-toggle-aim = Mirar sem segurar
 set-toggle-aim-about = Aperte uma vez para mirar e outra para parar. No jogo, deixe Aiming em Hold.
 set-toggle-interact = Interagir sem segurar
 set-toggle-interact-about = Aperte uma vez para travar em alguém e outra para soltar. Deixe Interact em Hold.
+set-wheel-keys = Itens na roda de armas
+set-wheel-keys-about = O que percorre os itens de um espaço. O outro troca de aba.
 set-car-mouse = Mouse em carros
 set-car-mouse-about = O que o mouse faz sozinho; a tecla dele está na aba Teclas. A câmera acompanha.
 set-car-speed = Carro: sensibilidade da direção
@@ -418,6 +425,8 @@ change-vehicle-duck = Abaixar no banco
 change-vehicle-duck-why = Não tinha tecla. Segure X em um carro para se abaixar no banco.
 change-radio-foot = Rádio a pé  (e diminuir o volume)
 change-radio-foot-why = Segure Q para o rádio a pé com os fones, como em um veículo; um toque em Q ainda é cobertura. Diminuir o volume passa para R, pois Q fica segurado para o menu.
+change-wheel-keys = Teclas da roda de armas
+change-wheel-keys-why = Q e E vão para a esquerda e a direita pelos itens de um espaço, como as setas ao lado, e R ou a roda do mouse alterna entre armas e itens. Você pode voltar atrás no menu quando quiser.
 
 ## The warning page: settings of the game that break the mod
 

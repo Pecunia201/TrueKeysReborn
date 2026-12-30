@@ -124,6 +124,9 @@ bind-weapon-wheel = 武器ホイール
 bind-wheel-tab = 武器ホイールのタブ
 bind-slot-previous = 前のアイテム（武器ホイール）
 bind-slot-next = 次のアイテム（武器ホイール）
+bind-wheel-use = アイテムを使う（武器ホイール）
+bind-draw-last = 最後の武器を取り出す
+bind-put-away = 武器をしまう
 bind-sidearms = 拳銃
 bind-long-guns = 長物
 bind-melee-weapon = 近接武器
@@ -304,6 +307,8 @@ choice-on = オン
 choice-glide = グライド
 choice-touch = タッチ
 choice-trackball = トラックボール
+choice-items-keys = キー（Q / E）
+choice-items-scroll = マウスホイール
 choice-mouse-camera = カメラ（長押しで運転）
 choice-mouse-vehicle = 乗り物（長押しで見回す）
 choice-roll = ロール
@@ -335,6 +340,8 @@ set-toggle-aim = 押し続けずに狙う
 set-toggle-aim-about = 1回押すと狙い、もう1回で解除。ゲームのAimingはHoldのままにしてください。
 set-toggle-interact = 押し続けずにインタラクト
 set-toggle-interact-about = 1回押すと相手をロックオン、もう1回で解除。InteractはHoldのままに。
+set-wheel-keys = 武器ホイールのアイテム
+set-wheel-keys-about = スロット内のアイテムを切り替える操作。もう一方はタブを切り替えます。
 set-car-mouse = 車でのマウス
 set-car-mouse-about = マウスだけのときの動作。キーは「キー設定」タブにあります。運転中はカメラが追従。
 set-car-speed = 車：ハンドルの感度
@@ -417,6 +424,8 @@ change-vehicle-duck = 座席で身をかがめる
 change-vehicle-duck-why = これまでキーがありませんでした。車でXを長押しすると、座席で身をかがめます。
 change-radio-foot = 徒歩中のラジオ（とラジオの音量を下げる）
 change-radio-foot-why = ヘッドホン装着中は、乗り物と同じくQの長押しでラジオを開きます。Qを短く押すとこれまで通りカバーです。Qはメニュー中に押し続けるため、音量を下げるキーはRになります。
+change-wheel-keys = 武器ホイールのキー
+change-wheel-keys-why = QとEで、横の矢印のとおりスロット内のアイテムを左右に切り替え、Rかマウスホイールで武器とアイテムを切り替えます。メニューでいつでも元に戻せます。
 
 ## The warning page: settings of the game that break the mod
 

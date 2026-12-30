@@ -29,7 +29,8 @@ pub(crate) struct Migration {
 /// Changed defaults that are not asked about: the keys the player sees stay the same.
 /// `INPUT_PHONE`: `Mouse3` to `none, Mouse3`, then the Up arrow with it.
 /// `Y` and the scripts' prompts: as in this project's versions before 2, which most of its players come from.
-const NOT_ASKED: &[&str] = &["INPUT_PHONE", "Y", "INPUT_SCRIPT_RDOWN"];
+/// `INPUT_PARACHUTE_DEPLOY`: Space came to the two it had.
+const NOT_ASKED: &[&str] = &["INPUT_PHONE", "Y", "INPUT_SCRIPT_RDOWN", "INPUT_PARACHUTE_DEPLOY"];
 
 /// Every change of a default on a line that a file of an earlier release has, oldest first.
 pub(crate) const MIGRATIONS: &[Migration] = &[
@@ -61,6 +62,16 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         lines: &[
             ("INPUT_PLAYER_MENU", Some("none, Y"), "none, Q"),
             ("INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_DECREASE", Some("none, Q"), "none, R"),
+        ],
+    },
+    Migration {
+        version: "2.0.5",
+        title: "change-wheel-keys",
+        why: "change-wheel-keys-why",
+        lines: &[
+            ("INPUT_HUD_QUICK_SELECT_PREV_ITEM", Some("WheelUp"), "Q"),
+            ("INPUT_HUD_QUICK_SELECT_NEXT_ITEM", Some("WheelDown"), "E"),
+            ("INPUT_HUD_QUICK_SELECT_NEXT_WHEEL", Some("none, E"), "none, R, WheelUp, WheelDown"),
         ],
     },
 ];

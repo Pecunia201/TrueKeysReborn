@@ -124,6 +124,9 @@ bind-weapon-wheel = 무기 휠
 bind-wheel-tab = 무기 휠 탭
 bind-slot-previous = 이전 아이템  (무기 휠)
 bind-slot-next = 다음 아이템  (무기 휠)
+bind-wheel-use = 아이템 사용  (무기 휠)
+bind-draw-last = 마지막 무기 꺼내기
+bind-put-away = 무기 넣기
 bind-sidearms = 권총류
 bind-long-guns = 장총류
 bind-melee-weapon = 근접 무기
@@ -304,6 +307,8 @@ choice-on = 켜기
 choice-glide = 글라이드
 choice-touch = 터치
 choice-trackball = 트랙볼
+choice-items-keys = 키  (Q / E)
+choice-items-scroll = 마우스 휠
 choice-mouse-camera = 카메라  (길게 눌러 운전)
 choice-mouse-vehicle = 탈것  (길게 눌러 둘러보기)
 choice-roll = 롤
@@ -335,6 +340,8 @@ set-toggle-aim = 누르고 있지 않고 조준
 set-toggle-aim-about = 한 번 누르면 조준, 다시 누르면 해제. 게임의 Aiming은 Hold로 두세요.
 set-toggle-interact = 누르고 있지 않고 상호작용
 set-toggle-interact-about = 한 번 누르면 상대 고정, 다시 누르면 해제. 게임의 Interact는 Hold로 두세요.
+set-wheel-keys = 무기 휠의 아이템
+set-wheel-keys-about = 슬롯의 아이템을 넘기는 방법입니다. 다른 하나는 탭을 바꿉니다.
 set-car-mouse = 자동차에서 마우스
 set-car-mouse-about = 마우스만 쓸 때의 동작. 키는 키 설정 탭에 있습니다. 카메라가 따라갑니다.
 set-car-speed = 자동차: 조향 감도
@@ -417,6 +424,8 @@ change-vehicle-duck = 좌석에서 숙이기
 change-vehicle-duck-why = 지금까지 키가 없었습니다. 차에서 X를 길게 누르면 좌석에서 몸을 숙입니다.
 change-radio-foot = 도보 중 라디오  (및 라디오 음량 낮추기)
 change-radio-foot-why = 헤드폰을 쓰면 탈것에서처럼 Q를 길게 눌러 라디오를 엽니다. Q를 짧게 누르면 그대로 엄폐입니다. 메뉴 중에는 Q를 누르고 있으므로 음량 낮추기는 R로 바뀝니다.
+change-wheel-keys = 무기 휠 키
+change-wheel-keys-why = Q와 E는 옆의 화살표처럼 슬롯의 아이템을 왼쪽과 오른쪽으로 넘기고, R 또는 마우스 휠은 무기와 아이템을 전환합니다. 메뉴에서 언제든지 되돌릴 수 있습니다.
 
 ## The warning page: settings of the game that break the mod
 

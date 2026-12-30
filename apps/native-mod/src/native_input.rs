@@ -89,7 +89,7 @@ pub(crate) const DEFAULT_BINDINGS: &str = include_str!("../../../docs/native-bin
 
 /// Lines of ours that came after the first version, added to a file that does not have them (an
 /// empty one, `SteadyAim =`, stays as it is).
-pub(crate) const LATER_LINES: [(&str, &str); 26] = [(
+pub(crate) const LATER_LINES: [(&str, &str); 30] = [(
     "SteadyAim",
     "# Steady aim: while it is held, the mouse turns slower when zoomed in through sights, an optic or a scope (how
 # much is in the menu, or SteadyAimSensitivity in bindings.ini). Its key does not also sprint there.
@@ -155,6 +155,27 @@ ItemAdrenaline = Shift+0xC0
     "# Both sidearms on one key, and both long guns on one: each press switches between the two.
 WeaponSidearms = 1
 WeaponLongGuns = 2
+",
+), (
+    "DrawLastWeapon",
+    "# With nothing in the hand, on foot: takes out the weapon held last, as a tap of the weapon wheel's key does. Only while
+# the wheel is nothing else's (the phone, a menu, the radio, aiming, items to swap).
+DrawLastWeapon = WheelUp
+",
+), (
+    "PutWeaponAway",
+    "# And the other way: with a weapon in the hand, on foot, puts it away. Only while the wheel is nothing else's, too.
+PutWeaponAway = WheelDown
+",
+), (
+    "INPUT_MAP_MENU_EXTRA_OPTION",
+    "# The map's own extra action (inviting a partner to what is pointed at): in menus E is the next tab.
+INPUT_MAP_MENU_EXTRA_OPTION = none, F
+",
+), (
+    "WheelUse",
+    "# In the weapon wheel: takes the item pointed at, beside the key of A (Space).
+WheelUse = Mouse1
 ",
 ), (
     "ItemHeadphones",
@@ -412,15 +433,63 @@ fn write_default_bindings() {
     crate::migrate::offer(&path, &moved);
 }
 
+/// Whether the mapping at `mapping` is on.
+pub fn mapping_on(mapping: u64) -> bool {
+    copy(mapping + 0x41, 1).is_some_and(|b| b[0] == 1)
+}
+
+/// A minigame has the mouse and its buttons.
+fn mouse_minigame() -> bool {
+    [&POOL_AIMING, &DIAL_ACTIVE, &GOLF_ACTIVE, &GYM_ACTIVE, &MEDITATION_ACTIVE, &REV_ACTIVE].iter().any(|on| on.load(Ordering::Relaxed))
+}
+
 unsafe extern "C" fn input_update(_regs: *mut larp_loader::callhook::Regs) {
     larp_hle::standalone::enginepad::read_keys();
     subscribe_keyboard();
     if KBM_SUBSCRIBED.load(Ordering::Relaxed) {
         refresh_bindings();
         native_live::read(|live| crate::chords::step(&live.chords, key_down));
+        crate::enter::step(
+            our_window_in_front() && crate::enter::held(),
+            PHONE_OUT.load(Ordering::Relaxed),
+            larp_hle::native::game_menu() || SCRIPT_MENU.load(Ordering::Relaxed) || crate::reborn::shop::mirror(),
+            larp_hle::native::wheel_shown(),
+        );
+        crate::enter::click(
+            our_window_in_front() && unsafe { GetAsyncKeyState(0x01) } < 0,
+            !(PHONE_OUT.load(Ordering::Relaxed)
+                || larp_hle::native::game_menu()
+                || larp_hle::native::menu_pointer()
+                || crate::reborn::shop::mirror()
+                || larp_hle::native::wheel_shown()
+                || crate::vehicle_menu::up()
+                || crate::keypad::up()
+                || viewfinder()
+                || mouse_minigame()),
+        );
+        let click = our_window_in_front() && unsafe { GetAsyncKeyState(0x01) } < 0;
+        crate::punch::step(
+            click,
+            larp_hle::native::mouse_captured()
+                && !DRIVING.load(Ordering::Relaxed)
+                && !PHONE_OUT.load(Ordering::Relaxed)
+                && !viewfinder()
+                && !larp_hle::native::wheel_shown()
+                && !crate::vehicle_menu::up()
+                && !crate::keypad::up()
+                && !mouse_minigame()
+                && !native_live::read(|live| live.buttons.get(&LT_SOURCE).is_some_and(|keys| keys.iter().any(|&vk| key_state(vk))))
+                && crate::middle_finger::on_foot_unarmed(),
+            crate::wheel_keys::empty_hand() && !crate::enter::left_asked(),
+        );
         crate::vehicle_menu::step();
+        crate::keypad::step();
+        crate::wheel_click::let_go(our_window_in_front());
+        crate::wheel_click::step(larp_hle::native::wheel_shown() && native_live::read(|live| live.buttons.get(&0x3008).is_some_and(|keys| keys.iter().any(|&vk| key_state(vk)))));
         held_keys();
         crate::middle_finger::step(PHONE_OUT.load(Ordering::Relaxed));
+        // Not only as the mappings are looked at: the horn key's click would be there first.
+        crate::nitrous::frame(BASE.load(Ordering::Relaxed), HORN_ACTIVE.load(Ordering::Relaxed), our_window_in_front(), horn_hash());
         crate::blinkers::frame(BASE.load(Ordering::Relaxed));
         feed_mouse_buttons();
         feed_movement();
@@ -490,7 +559,7 @@ const GAME_ALLOC: usize = 0x4d9_c140;
 const MAP_FIND_INSERT: usize = 0x509_1ff0;
 const LIST_APPEND: usize = 0x1d6_9d0;
 /// No second source.
-const NO_SOURCE: u32 = 0xf000;
+pub const NO_SOURCE: u32 = 0xf000;
 /// The pad buttons and their sources: GameInput bit (what larp's stand-in pad
 /// sets, for the emulation mask), source id, bindings.ini name. The pad object's
 /// +0x30 word that `0x323930` turns into sources holds the title's pad bits, NOT
@@ -598,12 +667,12 @@ fn feed_movement() {
     let set: extern "win64" fn(usize, *mut f32, u32, *const u32, f32) = unsafe { std::mem::transmute(base + KBM_SET_SOURCE) };
     let front = our_window_in_front();
     // SAFETY: plain queries.
-    let held = |vk: u32| front && !crate::vehicle_menu::took(vk) && !limiter_took(vk) && !larp_hle::native::trigger_box_took(vk) && unsafe { GetAsyncKeyState(vk as i32) } < 0;
+    let held = |vk: u32| front && !crate::vehicle_menu::took(vk) && !crate::keypad::took(vk) && !crate::enter::took(vk) && !crate::punch::took(vk) && !limiter_took(vk) && !larp_hle::native::trigger_box_took(vk) && unsafe { GetAsyncKeyState(vk as i32) } < 0;
     // LAB (issue #26): an analog keyboard's travel on the movement keys; false unless the LAB setting is on.
     let analog = front && crate::analog_sdk::available();
     let key = |vk: u32| {
         let pressed = f32::from(u8::from(held(vk)));
-        if analog && !crate::vehicle_menu::took(vk) && !limiter_took(vk) && !larp_hle::native::trigger_box_took(vk) { crate::analog_sdk::travel(vk).unwrap_or(pressed) } else { pressed }
+        if analog && !crate::vehicle_menu::took(vk) && !crate::keypad::took(vk) && !crate::enter::took(vk) && !crate::punch::took(vk) && !limiter_took(vk) && !larp_hle::native::trigger_box_took(vk) { crate::analog_sdk::travel(vk).unwrap_or(pressed) } else { pressed }
     };
     let [up, down, left, right] = native_live::read(|live| [0, 1, 2, 3].map(|n| live.moves[n].iter().map(|&vk| key(vk)).fold(0.0, f32::max)));
     larp_hle::native::set_analog_movement(analog.then_some([up, down, left, right]));
@@ -612,6 +681,9 @@ fn feed_movement() {
     // [`feed_camera_pad`]): the tattoo styles follow only that, and the stick as well would move the others twice.
     if larp_hle::native::shop_menu() {
         values[1] = 0.0;
+    }
+    if front && let Some(way) = crate::enter::stick() {
+        values[1] = way;
     }
     static MEDITATION_LEFT: std::sync::Mutex<crate::native_meditation::Stick> = std::sync::Mutex::new(crate::native_meditation::Stick::new());
     {
@@ -713,6 +785,9 @@ fn feed_dial(counts: Option<(i32, i32)>) {
         let [up, down, left, right] = native_live::read(|live| [0, 1, 2, 3].map(|n| f32::from(u8::from(live.moves[n].iter().any(|&vk| vk_down(vk))))));
         value = [right - left, down - up];
     }
+    if let Some(stick) = crate::keypad::stick(counts.unwrap_or_default()) {
+        value = stick;
+    }
     if DIAL_ACTIVE.load(Ordering::Relaxed) && our_window_in_front() {
         value = dial.step(counts.unwrap_or_default(), value, std::time::Instant::now());
     } else {
@@ -790,6 +865,11 @@ pub(crate) fn pictured_stick(source: u32) -> u32 {
         WHEEL_Y => RIGHT_Y,
         _ => source,
     }
+}
+
+/// Whether `source` is the stick up / down that the mouse is in the radio's menu, whose rows it changes.
+pub(crate) fn radio_rows(source: u32) -> bool {
+    source == WHEEL_Y && pointing_active(false) == Some(PointMode::Step)
 }
 
 /// Whether a home gym set's actions are on ([`native_gym`]).
@@ -1253,6 +1333,23 @@ fn swap_wheel_masked(action: u32, vk: u32, aiming: bool) -> bool {
     aiming && matches!(vk, WHEEL_UP_VK | WHEEL_DOWN_VK) && action == *SWAP.get_or_init(|| action_hash("INPUT_ITEM_HAND_SWAP"))
 }
 
+/// Whether the mouse wheel is nothing else's now, on foot in play ([`crate::wheel_keys`]). The caller has seen to the
+/// title's own menus, the weapon wheel and scenes.
+pub(crate) fn wheel_is_free() -> bool {
+    static TAKEN: OnceLock<[u32; 4]> = OnceLock::new();
+    // An item in each hand, the radio's menu, the weapon wheel's items.
+    let taken = TAKEN.get_or_init(|| {
+        ["INPUT_ITEM_HAND_SWAP", "INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_PREV", "INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_NEXT", "INPUT_HUD_QUICK_SELECT_PREV_ITEM"].map(action_hash)
+    });
+    let on = |flag: &AtomicBool| flag.load(Ordering::Relaxed);
+    let wheel_key = native_live::read(|live| live.buttons.get(&0x3008).is_some_and(|keys| keys.iter().any(|&vk| key_state(vk))));
+    !(on(&PHONE_OUT) || on(&PHONE_IN_HAND) || on(&PHONE_FINGER) || viewfinder() || crate::phone_overlay::on())
+        && !(larp_hle::native::game_menu() || larp_hle::native::shop_menu() || script_menu() || on(&CAMERA_MENU))
+        && !(on(&GYM_ACTIVE) || on(&REV_ACTIVE) || on(&GOLF_ACTIVE) || stroke_aiming() || pointing_active(false).is_some())
+        && !(driving_or_aiming() || on(&THROTTLE_TAKES) || wheel_key || crate::reborn::held::switching())
+        && !taken.iter().any(|&action| larp_hle::native::action_active(action))
+}
+
 /// The accept buttons: in pool's aim the fire button (left mouse) is not one of them.
 fn is_accept_action(action: u32) -> bool {
     static A: OnceLock<[u32; 3]> = OnceLock::new();
@@ -1679,7 +1776,7 @@ fn feed_mouse_buttons() {
         down &= !(vk == 0x01 && stroke_aiming());
         // The gym's set: the left mouse does nothing and the right one is the set only (both triggers' depth).
         down &= !(vk <= 0x02 && GYM_ACTIVE.load(Ordering::Relaxed));
-        down &= !crate::vehicle_menu::took(vk as u32) && !limiter_took(vk as u32);
+        down &= !crate::vehicle_menu::took(vk as u32) && !crate::wheel_click::took(vk as u32) && !crate::keypad::took(vk as u32) && !crate::enter::took(vk as u32) && !crate::punch::took(vk as u32) && !limiter_took(vk as u32);
         // The trigger box's keys work its triggers.
         down &= !larp_hle::native::trigger_box_took(vk as u32);
         down &= !crate::phone_overlay::takes(vk as u32);
@@ -1804,6 +1901,7 @@ fn bind_keyboard() {
     let mut active: std::collections::HashSet<u32> = Default::default();
     // The source sets of the prying minigame's right trigger, for its prompt.
     let mut prying: std::collections::HashSet<u64> = Default::default();
+    let mut sip: Vec<u64> = Vec::new();
     if let Some(h) = copy((base + CONTROLS_COUNT) as u64, 12) {
         let (count, cptr) = (rd_u32(&h, 0) as usize, rd_u64(&h, 4));
         if count > 0 && count < 100_000 && let Some(c) = copy(cptr, count * CONTROL_SIZE) {
@@ -1843,6 +1941,9 @@ fn bind_keyboard() {
                         active.insert(rd_u32(obj, 0x128));
                     }
                     let hash = rd_u32(obj, 0x128);
+                    if hash == crate::reborn::held::SIP {
+                        sip.push(m);
+                    }
                     // The button as it is on Default, whose keys the bindings name ([`crate::presets`]).
                     let on_default = |src: u32| crate::presets::to_default(hash, src);
                     let pries = crate::prompt_rebind::PRYING.contains(&hash) && entries.iter().any(|x| x.0 == RT_SOURCE);
@@ -2070,6 +2171,7 @@ fn bind_keyboard() {
     }
     unlock(base + SYSTEM_LOCK);
     crate::prompt_rebind::note_prying(prying);
+    crate::punch::note_mappings(sip);
     let other = no_dial_hashes().iter().any(|h| active.contains(h));
     let dial = !other && dial_axes().iter().all(|h| active.contains(h));
     larp_game::prompts::hook::show_left_stick_as_mouse(dial);
@@ -2078,6 +2180,9 @@ fn bind_keyboard() {
     }
     // The trigger box warns of the live actions on the keys it took.
     larp_hle::native::set_active_actions(active.iter().copied().collect());
+    crate::keypad::note(|h| active.contains(&h));
+    crate::enter::note(|h| active.contains(&h));
+    crate::punch::note(|h| active.contains(&h));
     let script_menu = script_menu_hashes().iter().any(|h| active.contains(h));
     SCRIPT_MENU.store(script_menu, Ordering::Relaxed);
     let gym = !script_menu && gym_hashes().iter().all(|h| active.contains(h));
@@ -2098,7 +2203,6 @@ fn bind_keyboard() {
     CLOSE_AIM_ACTIVE.store(active.contains(&close_aim_hash()), Ordering::Relaxed);
     FINGER_ACTIVE.store(active.contains(&finger_hash()), Ordering::Relaxed);
     HORN_ACTIVE.store(active.contains(&horn_hash()), Ordering::Relaxed);
-    crate::nitrous::frame(BASE.load(Ordering::Relaxed), active.contains(&horn_hash()), our_window_in_front(), horn_hash());
     crate::wheel_keys::set_allowed(active.contains(&action_hash("INPUT_OPEN_WHEEL_MENU")));
     crate::reborn::held::note_active(|h| active.contains(&h));
     DRIVING.store(DRIVING_ACTIONS.iter().any(|a| active.contains(&action_hash(a))), Ordering::Relaxed);
@@ -3323,13 +3427,13 @@ fn held_keys() {
 /// as WHEEL_X / WHEEL_Y (this game's stick Y is + down), else 0.
 fn feed_wheel() {
     let button_held = |source: u32| {
-        let down = |vk: &u32| crate::chords::held(*vk, key_down);
+        let down = |vk: &u32| !crate::wheel_click::took(*vk) && !crate::keypad::took(*vk) && !crate::enter::took(*vk) && !crate::punch::took(*vk) && crate::chords::held(*vk, key_down);
         our_window_in_front() && native_live::read(|live| live.buttons.get(&source).is_some_and(|keys| keys.iter().any(down)))
     };
     // The wheel's key points only once the wheel shows: held before that (the wheel's delay, or
     // a quick take such as the fishing rod's) the mouse turns the camera as ever.
     // Let go, it stays held a moment on the slot pointed at just before (the hand that lets go nudges the mouse).
-    let wheel_key = larp_hle::native::wheel_key(button_held(0x3008) && larp_hle::native::wheel_shown());
+    let wheel_key = larp_hle::native::wheel_key(button_held(0x3008) && larp_hle::native::wheel_shown() && !crate::wheel_click::stays());
     // The wheel's quick use (A) and its tab need a pad's own LB held: with LB as a key source alone, A went back
     // to the weapons tab and took the slot there (the grenade under the smoke). The pretend pad's LB is held too.
     larp_hle::native::set_wheel_lb(wheel_key);
@@ -3340,7 +3444,8 @@ fn feed_wheel() {
     // Unless our pointer has it there.
     let pointer = crate::reborn::shop::step(mode == Some(PointMode::Turn));
     // The phone camera and photo mode have a book's scroll action on, which took the mouse. It turns the camera there.
-    let mode = if viewfinder() { None } else { mode };
+    // At a keypad it goes over the buttons ([`crate::keypad`]).
+    let mode = if viewfinder() || crate::keypad::up() { None } else { mode };
     // Pool: the mouse is the cue's only while the aim button is held (the rest of the table, the
     // camera and the placement, is as ever).
     let pool = mode == Some(PointMode::Pool) && button_held(LT_SOURCE);
@@ -3511,7 +3616,7 @@ fn feed_wheel() {
     // A lockpick (position mode) or the top-down aim has the mouse as its stick: the camera stands still, as with a
     // controller (the title leaves the look on there, and the mouse nudged the view).
     let still = pointing && !reel && !wheel_key;
-    larp_hle::native::set_pointing(pointer || studio || phone || steer || delta_only || step || turn || reel || scroll || pool || putt || gym || rev || meditation || still || DIAL_ACTIVE.load(Ordering::Relaxed));
+    larp_hle::native::set_pointing(pointer || studio || phone || steer || delta_only || step || turn || reel || scroll || pool || putt || gym || rev || meditation || still || crate::keypad::up() || DIAL_ACTIVE.load(Ordering::Relaxed));
     let (x, y) = larp_hle::native::wheel(held).unwrap_or((0.0, 0.0));
     // Nothing here has the mouse: its counts turned the camera, and what takes it next must not start with them.
     // (A minigame's turned left stick takes them first.)
@@ -3951,8 +4056,8 @@ fn feed_combos() {
             // Pool's aim: the fire button (left mouse) is the stroke only ([`native_pool`], on the stick), not
             // melee, vehicle fire or the rest of what the left mouse works: the title leaves the aim at any of them.
             let trigger = matches!(standin.button, LT_SOURCE | RT_SOURCE);
-            let down = |vk: u32| crate::reborn::held::key(live, *standin, vk).unwrap_or_else(|| crate::middle_finger::stands_for(live, Some(standin.button), vk) || (aim_key_down(live, vk) && !crate::middle_finger::masked(standin.action) && !crate::middle_finger::taken(live, standin.action, vk) && !crate::native_steer::masked(live, vk) && !crate::nitrous::masked(live, vk) && !photo_key_masked(live, vk) && !camera_menu_masked(live, standin.action, vk, camera_menu) && !phone_key_masked(live, vk, phone_held) && !crate::phone_overlay::takes(vk) && !shop_zoom_button(live, mirror, standin.action, vk) && !steady_masked(live, standin.button, vk, zoomed) && !((pool_aiming || gym_up) && vk == 0x01) && !(gym_up && vk == 0x02 && !trigger) && !pool_key_masked(standin.action, vk, pool_aiming)) || pool_tip_held(standin.action) || crate::native_steer::yaws(standin.action));
-            let held = pool_table_camera(live, standin.action, front).or_else(|| crate::vehicle_menu::select(live, *standin)).unwrap_or_else(|| standin.held(live, !menu, menu || camera_menu, down)) || phone_pressed(live, *standin, phone_press) || (front && menu_click_pressed(*standin)) || crate::middle_finger::presses(standin.action) || crate::reborn::held::presses(*standin);
+            let down = |vk: u32| crate::reborn::held::key(live, *standin, vk).unwrap_or_else(|| crate::middle_finger::stands_for(live, Some(standin.button), vk) || (aim_key_down(live, vk) && !crate::middle_finger::masked(standin.action) && !crate::wheel_click::masked(standin.action, vk) && !crate::middle_finger::taken(live, standin.action, vk) && !crate::native_steer::masked(live, vk) && !crate::nitrous::masked(live, vk) && !photo_key_masked(live, vk) && !camera_menu_masked(live, standin.action, vk, camera_menu) && !phone_key_masked(live, vk, phone_held) && !crate::phone_overlay::takes(vk) && !shop_zoom_button(live, mirror, standin.action, vk) && !steady_masked(live, standin.button, vk, zoomed) && !((pool_aiming || gym_up) && vk == 0x01) && !(gym_up && vk == 0x02 && !trigger) && !pool_key_masked(standin.action, vk, pool_aiming)) || pool_tip_held(standin.action) || crate::native_steer::yaws(standin.action));
+            let held = pool_table_camera(live, standin.action, front).or_else(|| crate::vehicle_menu::select(live, *standin)).unwrap_or_else(|| standin.held(live, !menu, menu || camera_menu, down)) || phone_pressed(live, *standin, phone_press) || (front && menu_click_pressed(*standin)) || crate::middle_finger::presses(standin.action) || crate::wheel_click::presses(standin.action) || crate::punch::presses(standin.action) || crate::reborn::held::presses(*standin);
             let analog_trigger = analog_vehicle_trigger(standin.action);
             let pad = pad_value(value_pad(n, *standin));
             let mut value = if !front {
@@ -4033,8 +4138,8 @@ fn feed_action_buttons() {
         for (n, standin) in all.iter().enumerate() {
             // Pool's aim: the left mouse is the stroke only ([`feed_combos`]).
             let trigger = matches!(standin.button, LT_SOURCE | RT_SOURCE);
-            let key = |vk: u32| crate::reborn::held::key(live, *standin, vk).unwrap_or_else(|| crate::middle_finger::stands_for(live, Some(standin.button), vk) || (aim_key_down(live, vk) && !crate::middle_finger::masked(standin.action) && !crate::middle_finger::taken(live, standin.action, vk) && !crate::native_steer::masked(live, vk) && !crate::nitrous::masked(live, vk) && !photo_key_masked(live, vk) && !camera_menu_masked(live, standin.action, vk, camera_menu) && !phone_key_masked(live, vk, phone_held) && !crate::phone_overlay::takes(vk) && !swap_wheel_masked(standin.action, vk, aiming) && !hangup_masked(standin.action, aim_key(vk), aims) && !lockon_masked(standin.action, aim_key(vk), binoculars) && !shop_zoom_button(live, mirror, standin.action, vk) && !steady_masked(live, standin.button, vk, zoomed) && !((pool_aiming || gym_up) && vk == 0x01) && !(gym_up && vk == 0x02 && !trigger) && !pool_key_masked(standin.action, vk, pool_aiming)) || pool_tip_held(standin.action) || crate::native_steer::yaws(standin.action));
-            let mut down = pool_table_camera(live, standin.action, front).or_else(|| crate::vehicle_menu::select(live, *standin)).unwrap_or_else(|| front && standin.held(live, captured, !captured || camera_menu, key)) || phone_pressed(live, *standin, phone_press) || (front && menu_click_pressed(*standin)) || crate::middle_finger::presses(standin.action) || crate::reborn::held::presses(*standin);
+            let key = |vk: u32| crate::reborn::held::key(live, *standin, vk).unwrap_or_else(|| crate::middle_finger::stands_for(live, Some(standin.button), vk) || (aim_key_down(live, vk) && !crate::middle_finger::masked(standin.action) && !crate::wheel_click::masked(standin.action, vk) && !crate::middle_finger::taken(live, standin.action, vk) && !crate::native_steer::masked(live, vk) && !crate::nitrous::masked(live, vk) && !photo_key_masked(live, vk) && !camera_menu_masked(live, standin.action, vk, camera_menu) && !phone_key_masked(live, vk, phone_held) && !crate::phone_overlay::takes(vk) && !swap_wheel_masked(standin.action, vk, aiming) && !hangup_masked(standin.action, aim_key(vk), aims) && !lockon_masked(standin.action, aim_key(vk), binoculars) && !shop_zoom_button(live, mirror, standin.action, vk) && !steady_masked(live, standin.button, vk, zoomed) && !((pool_aiming || gym_up) && vk == 0x01) && !(gym_up && vk == 0x02 && !trigger) && !pool_key_masked(standin.action, vk, pool_aiming)) || pool_tip_held(standin.action) || crate::native_steer::yaws(standin.action));
+            let mut down = pool_table_camera(live, standin.action, front).or_else(|| crate::vehicle_menu::select(live, *standin)).unwrap_or_else(|| front && standin.held(live, captured, !captured || camera_menu, key)) || phone_pressed(live, *standin, phone_press) || (front && menu_click_pressed(*standin)) || crate::middle_finger::presses(standin.action) || crate::wheel_click::presses(standin.action) || crate::punch::presses(standin.action) || crate::reborn::held::presses(*standin);
             // In place of the pad's own entry ([`fire_shielded`]): a real controller's button too.
             let pad = PRESS_PAD[n].load(Ordering::Relaxed);
             down |= front && pad != 0 && pad_value(pad) > 0.5;
@@ -4122,8 +4227,8 @@ pub(crate) fn mapping_candidates(base: u64, c: &[u8], count: usize) -> Vec<u64> 
 // ---------------------------------------------------------------------------
 
 /// The wheel's virtual keys.
-const WHEEL_UP_VK: u32 = 0x0a;
-const WHEEL_DOWN_VK: u32 = 0x0b;
+pub(crate) const WHEEL_UP_VK: u32 = 0x0a;
+pub(crate) const WHEEL_DOWN_VK: u32 = 0x0b;
 const MIDDLE_VK: u32 = 0x04;
 static WHEEL_UP_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static WHEEL_DOWN_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -4138,7 +4243,7 @@ pub(crate) fn vk_down(vk: u32) -> bool {
     if larp_hle::native::menu_pointer() && matches!(crate::chords::bare(vk), 0x01 | 0x02 | 0x04 | 0x05 | 0x06 | WHEEL_UP_VK | WHEEL_DOWN_VK) {
         return false;
     }
-    !crate::vehicle_menu::took(vk) && !limiter_took(vk) && key_state(vk)
+    !crate::vehicle_menu::took(vk) && !crate::wheel_click::took(vk) && !crate::keypad::took(vk) && !crate::enter::took(vk) && !crate::punch::took(vk) && !limiter_took(vk) && key_state(vk)
 }
 
 /// The key with its modifiers, whoever its press is for.
@@ -4151,7 +4256,7 @@ pub(crate) fn key_down(vk: u32) -> bool {
     match vk {
         WHEEL_UP_VK => WHEEL_UP_HELD.load(Ordering::Relaxed),
         WHEEL_DOWN_VK => WHEEL_DOWN_HELD.load(Ordering::Relaxed),
-        _ if crate::reborn::shop::presses(vk) => true,
+        _ if crate::reborn::shop::presses(vk) || crate::keypad::presses(vk) || crate::enter::presses(vk) || crate::wheel_click::holds(vk) || crate::punch::holds(vk) => true,
         0x02 if side_back() => true,
         // Going from item to item on the phone, Backspace goes back too.
         // SAFETY: a plain query.
@@ -4216,6 +4321,8 @@ fn feed_menu_scroll() {
     if turns != 0 {
         THROTTLE_NOTCHES.fetch_add(std::mem::take(&mut notches).abs() * turns, Ordering::Relaxed);
     }
+    crate::enter::wheel(notches);
+    notches = crate::wheel_click::notches(notches);
     // In play too (the wheel's virtual keys drive whatever is bound to them there).
     let front = our_window_in_front();
     if !front {
@@ -4395,7 +4502,7 @@ mod steady_tests {
         assert!(new.starts_with("LS = J\r\n# SteadyAim = K\r\nRS = C\r\n\r\n# Steady") && new.contains("\r\nSteadyAim = Shift\r\n") && new.contains("\r\nPhoneMouse = Mouse3\r\n") && new.contains("\r\nINPUT_PHONE_CAMERA = none, Mouse3\r\n") && new.contains("\r\nWeaponSlot7 = 5\r\n") && new.contains("\r\nMiddleFinger = B\r\n") && new.contains("\r\nINPUT_0xE2B557A3 = B\r\n") && new.contains("\r\nVehicleInteract = Mouse2\r\n") && new.contains("\r\nVehicleCannon = T\r\n") && new.contains("\r\nGymTap = Mouse1\r\n") && new.contains("\r\nShopListUp = W\r\nShopListDown = S\r\n") && new.contains("\r\nTriggerBoxBigStep = Shift\r\n"), "{new}");
         assert!(!new.replace("\r\n", "").contains('\n'));
         assert_eq!(with_later_lines(&new, &us), None);
-        assert_eq!(with_later_lines("LS = Shift\nsteadyaim =\nPhoneMouse =\nVehicleMenuUp =\nWeaponSlot1 =\nItemSmoke =\nItemPills =\nWeaponSidearms =\nItemHeadphones =\nWeaponFlashlight =\nPhotoZoomIn =\nMouseSteer =\nMiddleFinger =\nINPUT_0xE2B557A3 =\nVehicleInteract =\nVehicleCannon =\nNitrous =\nBlinkerLeft =\nLimiterUp =\nGymTap =\nShopListUp =\nINPUT_PHONE_CAMERA =\nINPUT_NEXT_CAMERA =\nTriggerBoxPinUp =\nINPUT_DYNAMIC_SCENARIO =\nINPUT_SCRIPT_RUP =\nINPUT_ENTER =\n", &us), None, "taken off by the player");
+        assert_eq!(with_later_lines("LS = Shift\nsteadyaim =\nPhoneMouse =\nVehicleMenuUp =\nWeaponSlot1 =\nItemSmoke =\nItemPills =\nWeaponSidearms =\nItemHeadphones =\nWeaponFlashlight =\nPhotoZoomIn =\nMouseSteer =\nMiddleFinger =\nINPUT_0xE2B557A3 =\nVehicleInteract =\nVehicleCannon =\nNitrous =\nBlinkerLeft =\nLimiterUp =\nGymTap =\nShopListUp =\nINPUT_PHONE_CAMERA =\nINPUT_NEXT_CAMERA =\nTriggerBoxPinUp =\nINPUT_DYNAMIC_SCENARIO =\nINPUT_SCRIPT_RUP =\nINPUT_ENTER =\nDrawLastWeapon =\nPutWeaponAway =\nWheelUse =\nINPUT_MAP_MENU_EXTRA_OPTION =\n", &us), None, "taken off by the player");
         assert_eq!(with_later_lines("", &us), None);
     }
 
@@ -4428,7 +4535,7 @@ mod steady_tests {
         };
         let fr = for_keyboard(DEFAULT_BINDINGS, &azerty());
         has(&fr, &["MoveUp = Z", "MoveDown = S", "MoveLeft = Q", "MoveRight = D", "RB = A", "INPUT_PLAYER_MENU = none, A", "DpadDown = W", "View = M", "ItemPills = 0xDE", "ItemAdrenaline = Shift+0xDE"]);
-        has(&fr, &["INPUT_VEH_ACCELERATE = none, Z", "INPUT_VEH_PUSHBIKE_PEDAL = Z @ INPUT_VEH_PUSHBIKE_FRONT_BRAKE", "INPUT_PARACHUTE_DEPLOY = none, Mouse1, F", "ItemSmoke = Shift+1"]);
+        has(&fr, &["INPUT_VEH_ACCELERATE = none, Z", "INPUT_VEH_PUSHBIKE_PEDAL = Z @ INPUT_VEH_PUSHBIKE_FRONT_BRAKE", "INPUT_PARACHUTE_DEPLOY = none, Mouse1, Space, F", "ItemSmoke = Shift+1"]);
         let de = for_keyboard(DEFAULT_BINDINGS, &layout(b"YZ", &[0x5A, 0x59], 0xDC));
         has(&de, &["MoveUp = W", "DpadDown = Y", "INPUT_PLAYER_MENU = none, Q", "ItemPills = 0xDC"]);
         let dv = for_keyboard(DEFAULT_BINDINGS, &dvorak());

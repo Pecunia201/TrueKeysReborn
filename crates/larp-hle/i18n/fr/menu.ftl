@@ -125,6 +125,9 @@ bind-weapon-wheel = Roue des armes
 bind-wheel-tab = Onglet de la roue des armes
 bind-slot-previous = Objet précédent  (roue des armes)
 bind-slot-next = Objet suivant  (roue des armes)
+bind-wheel-use = Prendre l'objet  (roue des armes)
+bind-draw-last = Sortir la dernière arme
+bind-put-away = Ranger l'arme
 bind-sidearms = Armes de poing
 bind-long-guns = Armes longues
 bind-melee-weapon = Arme de corps à corps
@@ -317,6 +320,8 @@ choice-on = Oui
 choice-glide = Glisse
 choice-touch = Tactile
 choice-trackball = Trackball
+choice-items-keys = Touches  (Q / E)
+choice-items-scroll = Molette
 choice-mouse-camera = Caméra  (maintenir : conduire)
 choice-mouse-vehicle = Véhicule  (maintenir : regarder)
 choice-roll = Roulis
@@ -350,6 +355,8 @@ set-toggle-aim = Viser sans maintenir
 set-toggle-aim-about = Un appui pour viser, un autre pour arrêter. Dans le jeu, gardez Aiming sur Hold.
 set-toggle-interact = Interagir sans maintenir
 set-toggle-interact-about = Un appui pour cibler quelqu’un, un autre pour arrêter. Gardez Interact sur Hold.
+set-wheel-keys = Objets de la roue des armes
+set-wheel-keys-about = Ce qui parcourt les objets d'une case. L'autre change d'onglet.
 set-gas-wheel = Limiteur et régulateur de vitesse
 set-gas-wheel-about = Molette : limite. Milieu tenu + molette haut : régulateur.
 set-gas-remember = Garder la limite du dernier véhicule
@@ -447,6 +454,8 @@ change-vehicle-duck = Se baisser sur le siège
 change-vehicle-duck-why = Cette action n’avait pas de touche. Maintenez X en voiture pour vous baisser sur votre siège.
 change-radio-foot = Radio à pied  (et baisser le volume)
 change-radio-foot-why = Maintenez Q pour la radio à pied avec le casque, comme en véhicule ; un appui bref sur Q met toujours à couvert. Baisser le volume passe sur R, car Q est maintenu pour le menu.
+change-wheel-keys = Touches de la roue des armes
+change-wheel-keys-why = Q et E parcourent les objets d'une case vers la gauche et la droite, comme les flèches à côté, et R ou la molette passe des armes aux objets. Le menu permet de revenir en arrière à tout moment.
 
 ## The warning page: settings of the game that break the mod
 

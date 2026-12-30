@@ -45,7 +45,7 @@ The rows are the lines of `native-bindings.ini`, in the classic PC control group
 
 The game's button prompts show the bound key. Every key has a prompt icon of its own, so an action moved to a key that no controller button uses still gets the right cap. A picture of several directions (a TV's volume) shows the first key of each direction, not the arrows.
 
-The pictures of keys and of the mouse are from Kenney's Input Prompts, in the prompts and in the F2 menu alike. A numpad key has a small grid of squares in its top right corner. A key without a picture shows its name on a plain cap.
+The pictures of keys and of the mouse are from Kenney's Input Prompts, in the prompts and in the F2 menu alike (the ones of the mouse being moved are redrawn from them). A numpad key has a small grid of squares in its top right corner. A key without a picture shows its name on a plain cap.
 
 ---
 
@@ -134,14 +134,17 @@ These are the defaults of [`native-bindings.example.ini`](native-bindings.exampl
 | Take cover | Q | `RB` |
 | Detonate | G | `INPUT_DETONATE` |
 | Reload | R | `X`, `INPUT_RELOAD` |
-| Attack | R | `INPUT_MELEE_ATTACK_LIGHT`, `INPUT_MELEE_ATTACK`, `INPUT_MELEE_ATTACK_COMBO`, `INPUT_MELEE_GRAPPLE_ATTACK_LIGHT`, `INPUT_MELEE_GRAPPLE_ATTACK`, `INPUT_MELEE_ATTACK_HEAVY`, `INPUT_MELEE_GRAPPLE_ATTACK_HEAVY`, `INPUT_MELEE_GRAPPLE_ATTACK_HOLD_ON`, `INPUT_MELEE_ATTACK_HOLD_ON` |
+| Attack | R, and LMB with empty hands | `INPUT_MELEE_ATTACK_LIGHT`, `INPUT_MELEE_ATTACK`, `INPUT_MELEE_ATTACK_COMBO`, `INPUT_MELEE_GRAPPLE_ATTACK_LIGHT`, `INPUT_MELEE_GRAPPLE_ATTACK`, `INPUT_MELEE_ATTACK_HEAVY`, `INPUT_MELEE_GRAPPLE_ATTACK_HEAVY`, `INPUT_MELEE_GRAPPLE_ATTACK_HOLD_ON`, `INPUT_MELEE_ATTACK_HOLD_ON` |
 | Grab | T | `INPUT_MELEE_GRAPPLE`, `INPUT_MELEE_GRAPPLE_HOLD_ON`, `INPUT_MELEE_GRAPPLE_AUTO_GRAB`, `INPUT_MELEE_GRAPPLE_RELEASE` |
 | Block / Dodge | Space | `INPUT_MELEE_BLOCK`, `INPUT_MELEE_COUNTER` |
 | Fire weapon | LMB | `RT` |
 | Weapon wheel | Tab | `LB` |
-| Weapon wheel tab (weapons / items) | E | `INPUT_HUD_QUICK_SELECT_NEXT_WHEEL` |
-| Previous item in slot (in weapon wheel) | Wheel up | `INPUT_HUD_QUICK_SELECT_PREV_ITEM` |
-| Next item in slot (in weapon wheel) | Wheel down | `INPUT_HUD_QUICK_SELECT_NEXT_ITEM` |
+| Weapon wheel tab (weapons / items) | R, and wheel up / down | `INPUT_HUD_QUICK_SELECT_NEXT_WHEEL`. Letting go of the wheel's key on an item takes it too, as the game does with a weapon |
+| Previous item in slot (in weapon wheel) | Q | `INPUT_HUD_QUICK_SELECT_PREV_ITEM` |
+| Next item in slot (in weapon wheel) | E | `INPUT_HUD_QUICK_SELECT_NEXT_ITEM` |
+| Equip / use item (in weapon wheel) | LMB, and Space | `WheelUse`; Space is the line `A` |
+| Draw last weapon (nothing in hand) | Wheel up | `DrawLastWeapon` |
+| Put weapon away | Wheel down | `PutWeaponAway` |
 | Sidearms | 1 | `WeaponSidearms` |
 | Long guns | 2 | `WeaponLongGuns` |
 | Melee weapon | 3 | `WeaponSlot6` |
@@ -159,7 +162,9 @@ These are the defaults of [`native-bindings.example.ini`](native-bindings.exampl
 
 At a door to break open, the Attack key (`R`) kicks it and the prompt shows it.
 
-While the weapon wheel is held, the mouse points at a slice, and the wheel (or LMB / RMB) cycles the items in it.
+While the weapon wheel is held, the mouse points at a slice, Q and E cycle the items in it, the wheel switches between weapons and items (one scroll, one change), and LMB or Space takes the one shown. Q and E do nothing else meanwhile. "Weapon wheel items" in the menu's mouse tab puts the items on the mouse wheel and the tab on E, as before 2.0.5.
+
+With nothing in the hand, on foot, one notch of the wheel up takes out the gun or melee weapon held last. It does nothing while the wheel is something else's: the phone, a menu, a shop, the radio, the weapon wheel, aiming, a minigame, or an item in each hand to swap. One notch down puts the weapon in the hand away, at the same times; a tool stays.
 
 In a fist fight, tap R for a light attack and hold it for a heavy one, grab with T and block or dodge with Space. R still reloads, and LMB still fires and throws. Attack can be moved to LMB in the menu. Grab is not on LMB by default: a click grabbed passers-by.
 
@@ -172,7 +177,7 @@ In a fist fight, tap R for a light attack and hold it for a heavy one, grab with
 | Vehicle menu down | none (mouse) | `VehicleMenuDown` |
 | Vehicle menu left | none (mouse) | `VehicleMenuLeft` |
 | Vehicle menu right | none (mouse) | `VehicleMenuRight` |
-| Vehicle menu select / on / off | Space | `VehicleMenuSelect` |
+| Vehicle menu select / on / off | Space, and LMB | `VehicleMenuSelect`; LMB is always there too |
 | Headlights | H | `INPUT_VEH_HEADLIGHT_NEXT` |
 | Hook / unhook trailer | T | `INPUT_VEH_TOGGLE_HOOK_ATTACH` |
 | Arm up | Shift | `Axis INPUT_VEH_ARTICULATED_ARM_MOVE_UD` |
@@ -272,7 +277,7 @@ And its settings:
 
 | Row in the tab | Default | Lines in the file |
 |---|---|---|
-| Open parachute | LMB / F | `INPUT_PARACHUTE_DEPLOY` |
+| Open parachute | LMB / Space / F | `INPUT_PARACHUTE_DEPLOY` |
 | Detach | F | `INPUT_PARACHUTE_DETACH` |
 | Brake left | Q | `INPUT_PARACHUTE_BRAKE_LEFT` |
 | Brake right | E | `INPUT_PARACHUTE_BRAKE_RIGHT` |
@@ -351,11 +356,13 @@ Actions that read the right stick in a minigame get the mouse through a built-in
 | The seven `INPUT_MINIGAME_POOL_*` actions | X / Y | pool |
 
 - **Position mode:** the mouse sets the stick's position and it stays there when the mouse stops (accumulated, unit circle). The hotwire ring's two actions (`INPUT_0xBD2044F6` / `INPUT_0x1AAAE62A`) are not in the table; the example ini lists them in its `MousePointing` line.
-- **Our pointer** comes first there: where such a screen, or the wardrobe, has a list, the mouse is a pointer on it (left takes, the wheel scrolls, right goes back, held it leaves). Hold the middle button for the camera as below. In a vehicle there is no pointer.
+- **Our pointer** comes first there: where such a screen, or the wardrobe, has a list, the mouse is a pointer on it (left takes, the wheel scrolls, right goes back, held it leaves). Hold the middle button for the camera as below. The same in a vehicle, at the tuner's and the motorcycle shop's. `Enter` selects beside `Space` (`enter.rs`): here, in the menus, the weapon wheel, the vehicle menu and at a scene's question (a yes). In play it does nothing.
 - **Turn mode:** a shop's camera screen only, while the action that turns its camera is on (tattoo parlor, barber). The shop's other screens (its tabs, the buy popup) keep the menu pointer and its left click. The mouse moves the camera and it stays where the mouse leaves it (the right stick held at that lean): left / right at the tattoo parlor, every way at the barber. In a vehicle (the tuner's garage) the camera circles the car instead: it turns with the mouse's moves and stops when the mouse does, as in photo mode. W / S are the D-pad's up / down there, the tattoo styles (`ShopListUp` / `ShopListDown`, the F2 rows Shop styles up / down). Hold the left mouse to zoom in and the right mouse to zoom out (the triggers). The right mouse is not back on this screen; Ctrl (the B button's key) is.
 - **Reel mode:** fishing. Position mode, but only while the aim button (right mouse) is held: roll the mouse in small circles to wind the line in. The camera stands still meanwhile.
 - **Delta mode:** the mouse's motion of each frame is the stick, so it returns to rest when the mouse stops. Where the game keeps the camera's look on as well (the gas pump's refuel), the mouse also turns the camera, as a controller's right stick does there.
 - **`MousePointing = INPUT_<name>, ...`** in the ini is an optional, additive override: it adds actions in position mode (a name or `INPUT_0x<hash>`). An action already in the table keeps the table's mode. It reloads live.
+
+**Keypads** (`keypad.rs`). The arrow keys and the mouse move over the buttons beside WASD (the game does not tell where they are on the screen, so the mouse goes a button at a time). A number key goes to its button and presses it. No step goes over an edge to the other side, as the game's own do: from 3 there is only 2 and 6. A controller's stick still does. `E` presses one (`INPUT_MINIGAME_ACTION`), and so do the left mouse button, `Space` and `Enter`; the right mouse button leaves it as the key of `B` (`Ctrl`) does. A press begun there does nothing else after it.
 
 ### Pool (billiards)
 
@@ -424,7 +431,7 @@ A controller's triggers by hand, for a minigame with no handling of its own (`se
 - **Scopes.** The title's own look scale does not follow the zoom, so one mouse count would turn the view by the same angle at every zoom: about 2 pixels without a scope and 14 in the closest one (1440p). Here a count moves the picture as far through a scope as without one. `ScopeSensitivity` in `bindings.ini` is the scope's own sensitivity, in `AimSensitivity`'s unit; `same` follows the mouse's. The finer steps begin at a vertical field of view of 30 degrees and are whole from 20 (rifle scopes, binoculars). `ScopeSensitivity` and the steady aim apply below 37: the close aim (middle mouse) down the sights or an optic too, not the plain aim. A launcher option that widens the field of view moves that.
 - **Steady aim.** Holding the key of `SteadyAim` (`Shift`) while zoomed in leaves `SteadyAimSensitivity` (`0.3`: 30%) of that. While aiming zoomed in the key does not also sprint.
 - **The horn.** In a vehicle, the keys of `INPUT_VEH_HORN` (`E`) are sent as a controller's left stick click, so the horn sounds for as long as the key is held. From a key it gave only a short honk.
-- **Nitrous.** The game has no nitrous action of its own: in a car with nitrous, the horn (a controller's left stick click) fires it, and the horn does not sound. `Nitrous` (`Shift`) is that click in such a car, with the horn off while it is held. The horn key (`E`) is the click too, with the car's nitrous capacity set to 0 while it is held (given back a few frames after it is let go), so it only honks. Anywhere else `Shift` keeps its other jobs, such as the bike lean. With `Nitrous` empty, or set to the horn's key, that key is the click as on a controller: nitrous where the car has some, the horn elsewhere.
+- **Nitrous.** The game has no nitrous action of its own: in a car with nitrous, the horn (a controller's left stick click) fires it, and the horn does not sound. `Nitrous` (`Shift`) is that click in such a car, with the horn off while it is held. The horn key (`E`) is the click too, with the car's nitrous capacity set to 0 while it is held (given back a quarter of a second after it is let go), so it only honks. Anywhere else `Shift` keeps its other jobs, such as the bike lean. With `Nitrous` empty, or set to the horn's key, that key is the click as on a controller: nitrous where the car has some, the horn elsewhere.
 - **Turn signals.** The game has actions for them (`INPUT_VEH_INDICATOR_LEFT` / `_RIGHT`, a controller's D-pad left / right) that do nothing. `BlinkerLeft` (`,`) and `BlinkerRight` (`.`) switch the lights as the game's own script call does (`SET_VEHICLE_INDICATOR_LIGHTS`; the hazard lights are a third light it has no call for), and back on if the game changes them. The same key again switches them off, the other one changes side, and both together are the hazard lights: either key then switches those off.
 - **Scissor lifts.** A lift's raise / lower is the bike lean (`INPUT_VEH_MOVE_UD`), which the game reads from a controller's left stick only. While the lean is on with no throttle (a lift, not a bike or a car), `W` / `S` raise and lower it, as its prompt says, besides the lean keys. `Ctrl` is a controller's `B` there, which gets off the lift.
 - **Mouse buttons click.** While one of the game's menus is up, the mouse buttons stop pressing the controller buttons they are bound to (`RT = Mouse1`, `LT = Mouse2`) on the game's plain mappings; LMB / RMB act as menu select / back through their own lines.

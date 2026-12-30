@@ -125,7 +125,7 @@ const ROWS: &[(&str, &str, Option<usize>, &[&str])] = &[
     ("bind-right", MOVE, None, &["MoveRight"]),
     ("bind-sprint", MOVE, None, &["LS"]),
     ("bind-jump", MOVE, None, &["A"]),
-    ("bind-enter-vehicle", MOVE, None, &["INPUT_ENTER", "INPUT_VEH_EXIT", "INPUT_QUICK_SWAP_WEAPON", "INPUT_VEH_RAPPEL", "INPUT_VEH_PUBLIC_TRANSPORT_PRY_OPEN_ON_DOOR", "INPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY", "INPUT_RADIAL_MENU_SHORTCUT_RUP", "INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_CYCLE", "INPUT_FRONTEND_Y", "INPUT_FRONTEND_RUP", "INPUT_GAME_MENU_EXTRA_OPTION", "INPUT_MAP_POI"]),
+    ("bind-enter-vehicle", MOVE, None, &["INPUT_ENTER", "INPUT_VEH_EXIT", "INPUT_QUICK_SWAP_WEAPON", "INPUT_VEH_RAPPEL", "INPUT_VEH_PUBLIC_TRANSPORT_PRY_OPEN_ON_DOOR", "INPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY", "INPUT_RADIAL_MENU_SHORTCUT_RUP", "INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_CYCLE", "INPUT_FRONTEND_Y", "INPUT_FRONTEND_RUP", "INPUT_GAME_MENU_EXTRA_OPTION", "INPUT_MAP_POI", "INPUT_MAP_MENU_EXTRA_OPTION"]),
     ("bind-crouch", MOVE, None, &["B", "INPUT_DUCK"]),
     ("bind-look-behind", MOVE, None, &["RS"]),
     ("bind-dive", MOVE, None, &["INPUT_DIVE"]),
@@ -149,6 +149,9 @@ const ROWS: &[(&str, &str, Option<usize>, &[&str])] = &[
     ("bind-wheel-tab", COMBAT, None, &["INPUT_HUD_QUICK_SELECT_NEXT_WHEEL"]),
     ("bind-slot-previous", COMBAT, None, &["INPUT_HUD_QUICK_SELECT_PREV_ITEM"]),
     ("bind-slot-next", COMBAT, None, &["INPUT_HUD_QUICK_SELECT_NEXT_ITEM"]),
+    ("bind-wheel-use", COMBAT, None, &["WheelUse"]),
+    ("bind-draw-last", COMBAT, None, &["DrawLastWeapon"]),
+    ("bind-put-away", COMBAT, None, &["PutWeaponAway"]),
     ("bind-sidearms", COMBAT, None, &["WeaponSidearms"]),
     ("bind-long-guns", COMBAT, None, &["WeaponLongGuns"]),
     ("bind-melee-weapon", COMBAT, None, &["WeaponSlot6"]),
@@ -635,6 +638,48 @@ pub(super) fn with_value(text: &str, name: &str, value: &str) -> String {
     out.join(end)
 }
 
+/// The weapon wheel's item before, the next one, and its other tab.
+const WHEEL: [&str; 3] = ["INPUT_HUD_QUICK_SELECT_PREV_ITEM", "INPUT_HUD_QUICK_SELECT_NEXT_ITEM", "INPUT_HUD_QUICK_SELECT_NEXT_WHEEL"];
+
+/// The values of [`WHEEL`]: the shipped ones, or (`scrolls`) the items on the mouse wheel and the tab on the shipped
+/// key of the next item.
+fn wheel_values(shipped: &str, scrolls: bool) -> Option<[String; 3]> {
+    let [before, next, tab] = WHEEL.map(|name| super::keychanges::value_of(shipped, name));
+    let (before, next, tab) = (before?, next?, tab?);
+    Some(if scrolls { ["WheelUp".into(), "WheelDown".into(), format!("none, {next}")] } else { [before, next, tab] })
+}
+
+/// Which of the two `text` has; `None`: keys of the player's own.
+fn wheel_scrolls_in(text: &str, shipped: &str) -> Option<bool> {
+    let has = |scrolls| {
+        let values = wheel_values(shipped, scrolls)?;
+        let same = WHEEL.iter().zip(&values).all(|(name, v)| super::keychanges::value_of(text, name).is_some_and(|yours| super::keychanges::same_keys(&yours, v)));
+        same.then_some(scrolls)
+    };
+    has(false).or_else(|| has(true))
+}
+
+fn with_wheel_scrolls(text: &str, shipped: &str, scrolls: bool) -> Option<String> {
+    let values = wheel_values(shipped, scrolls)?;
+    Some(WHEEL.iter().zip(&values).fold(text.to_owned(), |text, (name, v)| super::keychanges::with_line(&text, name, v, &WHEEL, "")))
+}
+
+/// Whether the mouse wheel goes through a slice's items in the weapon wheel, not Q and E.
+pub(super) fn wheel_scrolls() -> Option<bool> {
+    let text = std::fs::read_to_string(native_file()?).ok()?;
+    wheel_scrolls_in(&text, crate::native::default_bindings()?)
+}
+
+pub(super) fn set_wheel_scrolls(scrolls: bool) -> Result<PathBuf, String> {
+    let path = native_file().ok_or_else(|| tr!("changes-native-off"))?;
+    let before = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let text = crate::native::default_bindings().and_then(|shipped| with_wheel_scrolls(&before, shipped, scrolls)).ok_or_else(|| tr!("changes-native-off"))?;
+    if text != before {
+        super::save(&path, Some(&before), &text).map_err(|e| e.to_string())?;
+    }
+    Ok(path)
+}
+
 /// Rewrites each line of `row` in the file with `value_of` its name and
 /// present value.
 fn rewrite(path: &Path, row: &Bind, value_of: impl Fn(&str, &str) -> Option<String>) -> Result<(), String> {
@@ -892,6 +937,20 @@ mod tests {
         assert!(is_expected(Some(&waited), &a));
         assert!(!is_expected(Some(&waited), &b));
         assert!(is_expected(None, &b));
+    }
+
+    #[test]
+    fn the_weapon_wheels_items_go_by_keys_or_by_the_mouse_wheel() {
+        use super::{wheel_scrolls_in, with_wheel_scrolls};
+        let shipped = include_str!("../../../../docs/native-bindings.example.ini");
+        assert_eq!(wheel_scrolls_in(shipped, shipped), Some(false));
+        let scrolls = with_wheel_scrolls(shipped, shipped, true).unwrap();
+        assert_eq!(wheel_scrolls_in(&scrolls, shipped), Some(true));
+        assert!(scrolls.contains("INPUT_HUD_QUICK_SELECT_NEXT_WHEEL = none, E") && scrolls.contains("INPUT_HUD_QUICK_SELECT_PREV_ITEM = WheelUp"));
+        let back = with_wheel_scrolls(&scrolls, shipped, false).unwrap();
+        assert_eq!(back.replace("\r\n", "\n"), shipped.replace("\r\n", "\n"));
+        let own = shipped.replace("INPUT_HUD_QUICK_SELECT_PREV_ITEM = Q", "INPUT_HUD_QUICK_SELECT_PREV_ITEM = X");
+        assert_eq!(wheel_scrolls_in(&own, shipped), None);
     }
 
     #[test]

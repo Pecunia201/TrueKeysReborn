@@ -115,24 +115,26 @@ These are a US keyboard's. On other layouts you start with the keys in the same 
 | `W` `A` `S` `D` | Move |
 | `Shift` / `Space` / `Ctrl` | Sprint / jump / crouch (dive while swimming) |
 | `E` / `F` | Interact / enter or leave a vehicle |
-| `Q` | Tap: cover. Hold with headphones on: [radio](#radio). Hold without: eat or drink to the end |
+| `Q` | Tap: cover. Hold with headphones on: [radio](#radio). With food or a drink in your hand: tap for a bite or sip, hold to finish it (left click does the same, unless you hold a weapon) |
 | Left `Alt` | Tap: minimap. Hold: character switch, flick the mouse to a side, or click the middle button, for the next one |
 | `C` / `V` | Look behind / first or third person |
 | `Z` | Tap: minimap. Hold: camera menu |
 | `M` / `Esc` | Map / pause |
 | Middle mouse / Up arrow | [Phone](#phone) |
-| `Tab` (hold) | Weapon wheel |
+| `Tab` (hold) | Weapon wheel. `Q` / `E` go through a slot, `R` or the mouse wheel switches weapons / items, left click, `Space` or `Enter` takes one, and so does letting go of `Tab` |
+| Mouse wheel up | With empty hands: take out your last weapon |
+| Mouse wheel down | Put your weapon away |
 | `1` / `2` / `3` / `4` | Sidearms / long guns / melee / explosives |
 | `5` / `H` | Binoculars, flashlight, fishing rod / flashlight in the hand |
 | Key left of `1` | Healing pills; with `Shift`, an adrenaline shot |
 | `Shift`+`1` to `8` | Smoke / mask / body armor / glasses / hat / drop the bag / bike helmet / headphones |
 | `Caps Lock` | Special ability |
 
-### Shops and the wardrobe
+### Shops, vehicle shops and the wardrobe
 
 | | |
 |---|---|
-| Mouse / left click | Point at an item / take it |
+| Mouse / left click | Point at an item / take it (`Space` and `Enter` take it too) |
 | Wheel | Scroll the list |
 | Right click | Back; hold it to leave the wardrobe |
 | `Q` / `E` | Tabs |
@@ -175,7 +177,7 @@ In the phone's camera and photo mode the mouse turns the camera, the wheel zooms
 | `R` / `X` / `G` | Reload / switch shoulder / detonate |
 | Middle mouse, wheel while aiming | Look through the sights, zoom |
 | `Shift` while zoomed in | Steady aim |
-| `R` / `T` / `Space` in a fist fight | Attack / grab / block |
+| `R` / `T` / `Space` in a fist fight | Attack (left click too, with empty hands) / grab / block |
 
 ### Vehicles
 
@@ -186,7 +188,7 @@ In the phone's camera and photo mode the mouse turns the camera, the wheel zooms
 | `Shift` / `Ctrl` | Lean on a bike; an excavator's arm. `Shift` is also nitrous |
 | `E` / `H` | Horn / headlights |
 | `,` / `.` | Turn signals; both together: hazard lights |
-| `Q` (hold) | Radio and vehicle settings |
+| `Q` (hold) | Radio and vehicle settings (left click or `Space` selects) |
 | `W` / `S`, `A` / `D` in the air | Throttle, yaw |
 | Numpad `8` `5` `4` `6` in the air | Pitch, roll. No numpad? Hold left mouse, or pick other keys in the menu |
 | `Space` in the air | Fire |
@@ -205,6 +207,9 @@ While a minigame uses the mouse, the camera stays still.
 - **Mini golf:** hold right mouse to aim, hold left mouse and let go at the power you want.
 - **Fishing:** hold right mouse and move the mouse in small circles.
 - **Lock pick, hotwire and the like:** the mouse is the right stick. For the hotwire, `W` `A` `S` `D` turn the left ring.
+- **Lists on things (a fridge, a shelf, a phone):** the mouse wheel goes through them, left click or `Space` takes.
+- **Keypads:** type the numbers. Or the mouse, the arrow keys or `W` `A` `S` `D` move; left click, `Space`, `Enter` or `E` presses; right click or
+  `Ctrl` leaves.
 - **Something that wants a controller's triggers:** `Shift` and the menu's key open the Trigger Simulator, which works them with
   your mouse buttons. Its **?** explains it.
 
@@ -225,7 +230,7 @@ They are in `mods\native-input`: `native-bindings.ini` has the keys, `bindings.i
 
 - Leave the game's **Aiming** and **Interact** settings on **Hold**. For press once to aim, use **Toggle aim** in the menu.
 - Don't combine it with another keyboard and mouse mod.
-- With headphones on, holding `Q` is the radio, so it doesn't eat or drink to the end.
+- With food or a drink in your hand, `Q` doesn't open the radio.
 
 ## Known issues
 
