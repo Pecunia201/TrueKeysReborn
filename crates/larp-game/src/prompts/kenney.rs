@@ -132,6 +132,8 @@ fn asset(name: &str) -> Option<&'static str> {
         "mouse_right" => include_str!("kenney/mouse_right.svg"),
         "mouse_scroll" => include_str!("kenney/mouse_scroll.svg"),
         "mouse_scroll_vertical" => include_str!("kenney/mouse_scroll_vertical.svg"),
+        // Not in the pack: the outline of its mouse, a little wider, to go behind it.
+        "mouse_behind" => include_str!("kenney/mouse_behind.svg"),
         "mouse_side_back" => include_str!("kenney/mouse_side_back.svg"),
         "mouse_side_forward" => include_str!("kenney/mouse_side_forward.svg"),
         "mouse_scroll_up" => include_str!("kenney/mouse_scroll_up.svg"),

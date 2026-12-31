@@ -623,6 +623,12 @@ pub fn icon_for_key(virtual_key: u8) -> Option<u32> {
     }
 }
 
+/// The right trigger's icon, when its cap shows the left mouse button: unlike the added ones it says where it is
+/// ([`place`]).
+pub fn left_button_icon() -> Option<u32> {
+    icon_showing(0x01).filter(|&icon| controls(icon) == Some(&[PadControl::RightTrigger][..]))
+}
+
 /// The first added key icon for a single-button prompt, with the current bindings.
 pub fn icon_for_button(number: u32, bound: &[(PadControl, Vec<u8>)]) -> Option<u32> {
     if !ADDED.load(Ordering::Relaxed) {
@@ -845,12 +851,22 @@ fn add_key_icons(movie: &[u8], glyphs: &HashMap<char, Glyph>) -> Result<Vec<u8>,
                 cap,
                 label,
                 label_colour,
+                behind: behind(key_label),
             })
         })
         .collect();
     icons.push(vertical_scroll_prompt_icon()?);
     icons.push(both_ways_icon("mouse_move_vertical", "M\u{2195}", VERTICAL_MOVE_ICON)?);
     added::add_icons(movie, &icons).map(|(movie, _)| movie)
+}
+
+/// What goes behind the picture of a mouse button: its art is open between the buttons and about the wheel, and on
+/// something white (the dots of a fridge's list) it was one white shape.
+fn behind(label: &str) -> Vec<Contour> {
+    if !matches!(label, "LMB" | "RMB" | "MMB") {
+        return Vec::new();
+    }
+    kenney::icon("mouse_behind").and_then(|layers| layers.into_iter().next()).map_or_else(Vec::new, |layer| layer.contours)
 }
 
 fn vertical_scroll_prompt_icon() -> Result<added::NewIcon, &'static str> {
@@ -866,6 +882,7 @@ fn both_ways_icon(name: &str, label: &str, number: u32) -> Result<added::NewIcon
         cap,
         label,
         label_colour,
+        behind: Vec::new(),
     })
 }
 
@@ -2036,6 +2053,22 @@ mod tests {
             assert!(!mark.is_empty());
             assert_eq!(color, [0xE7, 0x32, 0x46, 0xFF]);
         }
+    }
+
+    #[test]
+    fn a_mouse_buttons_picture_has_a_back_a_little_wider() {
+        let bounds = |shape: &[Contour]| {
+            let points = || shape.iter().flat_map(Contour::points);
+            [points().map(|p| -p.x).max(), points().map(|p| p.x).max(), points().map(|p| -p.y).max(), points().map(|p| p.y).max()].map(Option::unwrap)
+        };
+        for label in ["LMB", "RMB", "MMB"] {
+            let (cap, mark, _) = super::vector_parts_for_keys(&[label]).unwrap();
+            let (mouse, back) = (bounds(&[cap, mark].concat()), bounds(&super::behind(label)));
+            for (mouse, back) in mouse.into_iter().zip(back) {
+                assert!((20..=100).contains(&(back - mouse)), "{label}: {mouse} {back}");
+            }
+        }
+        assert!(super::behind("Space").is_empty());
     }
 
     #[test]

@@ -282,6 +282,11 @@ unsafe extern "win64" fn walk(sources: usize, list: usize, flag: usize) -> usize
         unsafe { ((list + LIST_COUNT) as *mut i32).write(after + 1) };
         return (after + 1) as usize;
     }
+    if caps && let Some(icon) = left_select(&set_sources(sources)) && let Some(new_count) = swap(icons, before, after, icon as i32) {
+        // SAFETY: as above.
+        unsafe { ((list + LIST_COUNT) as *mut i32).write(new_count) };
+        return new_count as usize;
+    }
     // A drink in the hand: the left button is its key too, and shown for it. Not told to `enter`: it asks for no click.
     if caps
         && !larp_hle::native::game_menu()
@@ -346,6 +351,42 @@ unsafe extern "win64" fn walk(sources: usize, list: usize, flag: usize) -> usize
         }
         None => result,
     }
+}
+
+/// The left button's picture for a prompt of the select button (A by itself), where a click selects as its key does.
+fn left_select(sources: &[u32]) -> Option<u32> {
+    use larp_hle::native::{game_menu, menu_clicks, menu_pointer, set_left_selects};
+    const RT: u32 = 0x300c;
+    /// When a menu last drew a prompt of the right trigger, whose picture is the same.
+    static TRIGGER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let menu = menu_clicks();
+    let now = crate::reborn::now_ms();
+    if menu && sources.contains(&RT) {
+        TRIGGER.store(now.max(1), Ordering::Relaxed);
+        set_left_selects(false);
+    }
+    if sources.first() != Some(&0x3006) || sources.get(1) != Some(&crate::native_input::NO_SOURCE) || crate::vehicle_menu::up() {
+        return None;
+    }
+    // The menus' prompts can be clicked, by the pictures of the pad's buttons alone (`larp_game::prompts::place`).
+    if menu {
+        let trigger = TRIGGER.load(Ordering::Relaxed);
+        let free = trigger == 0 || now.saturating_sub(trigger) > 1000;
+        let icon = free.then(larp_game::prompts::left_button_icon).flatten().filter(|_| {
+            crate::native_live::read(|live| live.buttons.get(&RT).and_then(|keys| keys.first()) == Some(&0x01))
+        });
+        if icon.is_some() {
+            set_left_selects(true);
+        }
+        return icon;
+    }
+    if game_menu() && !menu_pointer() {
+        return None;
+    }
+    let shop = larp_hle::native::shop_menu() && menu_pointer() && !crate::reborn::shop::mirror();
+    (shop || crate::keypad::up() || crate::wheel_click::left_takes() || crate::enter::shows(crate::native_input::mapping_on))
+        .then(|| larp_game::prompts::icon_for_key(0x01))
+        .flatten()
 }
 
 /// Whether the set at `set` holds an axis of a minigame's turned stick, which the title has no picture for.

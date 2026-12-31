@@ -29,6 +29,12 @@ fn next(down: u32, was: u32, ours: u32, up: bool) -> u32 {
     }
 }
 
+/// Whether the left button takes what is pointed at in the wheel, which is up.
+pub fn left_takes() -> bool {
+    larp_hle::native::wheel_shown()
+        && native_live::read(|live| live.wheel_use.contains(&0x01) && live.buttons.get(&0x3008).is_some_and(|keys| keys.iter().any(|&vk| key_state(vk))))
+}
+
 /// Letting go of the wheel's key takes an item: the press this long (ms), the wheel's key as long as this.
 const TAKE_MS: u64 = 90;
 const STAY_MS: u64 = 170;

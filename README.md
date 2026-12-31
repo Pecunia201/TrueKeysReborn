@@ -41,6 +41,9 @@ That's all. Darner's own keyboard and mouse mode is switched off by itself, and 
 The `mods` folder is beside `tequila.exe`; make it if there is none. That's all. Tequila's own keyboard and mouse is
 switched off by itself, and the menu is on **F5**, as Tequila uses F2.
 
+Tequila's launcher shows it as "JF PC Native Controls", the project this one is built on: it goes by the file's name, which is the
+same. It's the right mod.
+
 ### VODKA
 
 From the Americas Launcher, the folder is `%LOCALAPPDATA%\AmericasLauncher\sources\vodka\target\release\mods`. VODKA's own
@@ -207,7 +210,8 @@ While a minigame uses the mouse, the camera stays still.
 - **Mini golf:** hold right mouse to aim, hold left mouse and let go at the power you want.
 - **Fishing:** hold right mouse and move the mouse in small circles.
 - **Lock pick, hotwire and the like:** the mouse is the right stick. For the hotwire, `W` `A` `S` `D` turn the left ring.
-- **Lists on things (a fridge, a shelf, a phone):** the mouse wheel goes through them, left click or `Space` takes.
+- **Lists on things (a fridge, a shelf, a phone, a bed's alarm):** the mouse wheel goes through them, left click or `Space` takes.
+- Where a left click selects as `Space` does, the prompt shows the left mouse button. `Space` still works.
 - **Keypads:** type the numbers. Or the mouse, the arrow keys or `W` `A` `S` `D` move; left click, `Space`, `Enter` or `E` presses; right click or
   `Ctrl` leaves.
 - **Something that wants a controller's triggers:** `Shift` and the menu's key open the Trigger Simulator, which works them with

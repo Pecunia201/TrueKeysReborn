@@ -2,6 +2,21 @@
 
 Each version's section is the text of its release page.
 
+## 2.0.6
+
+- **Prompts show the left mouse button where a left click selects**: lists, beds, shops, the menus, the weapon wheel, the vehicle
+  menu and keypads. `Space` still works everywhere it did. With only food or a drink in your hand, its prompt shows the left
+  mouse button too.
+- **At a bed, the mouse wheel changes the alarm** and a left click chooses, beside the arrow keys and `Space`.
+- **The pictures of the mouse buttons have a dark outline**, so they stay clear on something white, such as the dots of a
+  fridge's list.
+
+Tequila's launcher shows this mod as "JF PC Native Controls", the project it is built on, because the file has the same name. It's
+the right one.
+
+To update, close the game and replace `native_input.dll`; your keys stay. From 2.0.4 or older, see the
+[notes of 2.0.5](https://github.com/Pecunia201/TrueKeysReborn/releases/tag/v2.0.5) too: that one has the big changes.
+
 ## 2.0.5
 
 **Left click now does what you'd expect in many more places, and the weapon wheel has new keys.** `Space` still works everywhere

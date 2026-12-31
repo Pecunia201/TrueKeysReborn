@@ -48,6 +48,8 @@ pub(crate) struct NewIcon {
     pub(crate) cap: Vec<Contour>,
     pub(crate) label: Vec<Contour>,
     pub(crate) label_colour: [u8; 4],
+    /// What goes behind the cap, black; most have nothing there.
+    pub(crate) behind: Vec<Contour>,
 }
 
 struct Tag {
@@ -219,8 +221,14 @@ pub(crate) fn add_icons(movie: &[u8], icons: &[NewIcon]) -> Result<(Vec<u8>, Vec
         let Some(label) = gfx::shape(label_id, icon.label_colour, &icon.label) else {
             return Err("a label does not fit a shape");
         };
+        let behind = if icon.behind.is_empty() {
+            None
+        } else {
+            let id = take_id()?;
+            Some((id, gfx::shape(id, super::BLACK, &icon.behind).ok_or("a back does not fit a shape")?))
+        };
         let mut placements = Vec::new();
-        for (depth, id) in [(1u16, cap_id), (2, label_id)] {
+        for (depth, id) in (1u16..).zip(behind.iter().map(|b| b.0).chain([cap_id, label_id])) {
             let mut place = vec![PLACES_WITH_MATRIX];
             place.extend(depth.to_le_bytes());
             place.extend(id.to_le_bytes());
@@ -231,6 +239,9 @@ pub(crate) fn add_icons(movie: &[u8], icons: &[NewIcon]) -> Result<(Vec<u8>, Vec
         let mut sprite_body = sprite_id.to_le_bytes().to_vec();
         sprite_body.extend(frames.to_le_bytes());
         sprite_body.extend(placements);
+        if let Some((_, behind)) = &behind {
+            put_tag(&mut defined, DEFINE_SHAPE_3, behind.bytes()).ok_or("a shape is too long")?;
+        }
         put_tag(&mut defined, DEFINE_SHAPE_3, cap.bytes()).ok_or("a shape is too long")?;
         put_tag(&mut defined, DEFINE_SHAPE_3, label.bytes()).ok_or("a shape is too long")?;
         put_tag(&mut defined, DEFINE_SPRITE, &sprite_body).ok_or("a sprite is too long")?;
@@ -1002,6 +1013,7 @@ mod tests {
             cap: square(),
             label: square(),
             label_colour: crate::prompts::BLACK,
+            behind: Vec::new(),
         });
 
         let (out, added) = add_icons(&movie(BUTTON_30), &icons).unwrap();
@@ -1035,6 +1047,7 @@ mod tests {
             cap: square(),
             label: square(),
             label_colour: crate::prompts::BLACK,
+            behind: Vec::new(),
         }];
         let (out, _) = add_icons(&movie(BUTTON_30), &icons).unwrap();
         let code = code(&out);
@@ -1050,6 +1063,7 @@ mod tests {
             cap: square(),
             label: square(),
             label_colour: crate::prompts::BLACK,
+            behind: Vec::new(),
         }];
         let other = movie("platform_xbsx.input_icons.Main_Button_31");
         assert_eq!(add_icons(&other, &icons).err(), Some("the movie has no class for icon 30"));

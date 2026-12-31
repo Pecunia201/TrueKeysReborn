@@ -3,7 +3,8 @@
 //!
 //! A left click selects at a scene's question too (a fridge's or a shelf's list, a phone on a table), and the mouse wheel
 //! goes up and down through it, as the D-pad: where the title has its attack off, shows the select button and not the
-//! right trigger, which is the left mouse button's.
+//! right trigger, which is the left mouse button's. So does a bed's alarm, which has the camera on beside its list.
+//! The select button's prompt shows the left button there ([`shows`]).
 //!
 //! The phone has its own ([`crate::native_input`]), and so has a keypad ([`crate::keypad`]).
 
@@ -27,12 +28,18 @@ const NOTCHES: i32 = 4;
 /// Since when a scene asks with the attack off (0: it does not), and when a prompt of A and of the left button was last drawn.
 static SINCE: AtomicU64 = AtomicU64::new(0);
 static DRAWN: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+/// Nothing else has the left button now.
+static FREE: AtomicBool = AtomicBool::new(false);
+/// The mappings of the actions that tell ([`TELLS`]), from the scan: read as a prompt is drawn, which may be before the next.
+static MAPPINGS: Mutex<Vec<(u32, u64)>> = Mutex::new(Vec::new());
 /// The left button's press is ours, until it is let go.
 static CLICK: AtomicBool = AtomicBool::new(false);
 /// The key the click presses now, and else 0.
 static CLICKS: AtomicU32 = AtomicU32::new(0);
 /// The question is a menu's list (a fridge's): from the mapping scan.
 static MENU_LIST: AtomicBool = AtomicBool::new(false);
+/// The list is a bed's alarm: from the mapping scan.
+static ALARM: AtomicBool = AtomicBool::new(false);
 static PUSH: AtomicI32 = AtomicI32::new(0);
 static NOTCH: Mutex<Notch> = Mutex::new(Notch { left: 0, way: 0, at: 0 });
 
@@ -92,7 +99,10 @@ static LIST: AtomicBool = AtomicBool::new(false);
 /// Each frame, after [`step`]. `held`: the left button is, in front; `free`: nothing else has it or the mouse.
 pub fn click(held: bool, free: bool) {
     static PRESS: Mutex<Press> = Mutex::new(Press { was: false, ours: None });
-    let list = free && clickable(SINCE.load(Relaxed), [0, 1].map(|n| DRAWN[n].load(Relaxed)));
+    let since = SINCE.load(Relaxed);
+    let bed = ALARM.load(Relaxed);
+    let list = free && clickable(since, [0, 1].map(|n| DRAWN[n].load(Relaxed)));
+    FREE.store(free, Relaxed);
     if LIST.swap(list, Relaxed) != list && list {
         tracing::info!("native input: a list or a question of the title's: the left button selects, the mouse wheel goes through it");
     }
@@ -107,8 +117,8 @@ pub fn click(held: bool, free: bool) {
         }
         notch.step(crate::reborn::now_ms())
     };
-    // A menu's list goes by the stick, as with W and S (the player, 2026-12-30); a scene's by the D-pad.
-    let menu = MENU_LIST.load(Relaxed);
+    // A menu's list goes by the stick, as with W and S (the player, 2026-12-30); a scene's and the alarm by the D-pad.
+    let menu = MENU_LIST.load(Relaxed) && !bed;
     larp_hle::native::set_list_pad(if menu { 0 } else { way });
     PUSH.store(if menu { way } else { 0 }, Relaxed);
 }
@@ -166,21 +176,66 @@ fn key_of(live: &Live, place: Place) -> u32 {
     }
 }
 
+/// The actions that tell a question or a list; the last three are the attacks.
+const TELLS: [&str; 10] = [
+    "INPUT_SCRIPT_RDOWN", "INPUT_GAME_MENU_ACCEPT", "INPUT_GAME_MENU_UP", "INPUT_CELLPHONE_ZOOM", "INPUT_LOOK_LR", "INPUT_AMBIENT_INFO_INSPECT",
+    "INPUT_GAME_MENU_STICK_UP", "INPUT_ATTACK", "INPUT_MELEE_ATTACK", "INPUT_VEH_ATTACK",
+];
+
+fn tells() -> &'static [u32; 10] {
+    static H: OnceLock<[u32; 10]> = OnceLock::new();
+    H.get_or_init(|| TELLS.map(action_hash))
+}
+
+/// Whether the scan is to keep the mappings of `action` for [`note_mappings`].
+pub fn watches(action: u32) -> bool {
+    tells().contains(&action)
+}
+
+pub fn note_mappings(mappings: Vec<(u32, u64)>) {
+    *MAPPINGS.lock().unwrap_or_else(PoisonError::into_inner) = mappings;
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+struct Asked {
+    menu: bool,
+    bed: bool,
+    asks: bool,
+}
+
+fn asked(on: impl Fn(u32) -> bool) -> Asked {
+    let [question, accept, up, phone, look, inspect, stick, ..] = *tells();
+    // A fridge's list (live, 2026-12-30): a menu's actions and next to nothing else. The phone's are those too.
+    let list = on(accept) && on(up) && !on(phone);
+    // A bed's alarm (live, 2026-12-31): 18 actions, with the camera's and without the menu's stick.
+    let bed = list && on(look) && on(inspect) && !on(stick);
+    let menu = list && !on(look) || bed;
+    Asked { menu, bed, asks: on(question) || menu }
+}
+
+fn attacks(on: impl Fn(u32) -> bool) -> bool {
+    tells()[7..].iter().any(|&a| on(a))
+}
+
 /// From the mapping scan: `on`, whether an action is.
 pub fn note(on: impl Fn(u32) -> bool) {
-    static LISTS: OnceLock<[u32; 4]> = OnceLock::new();
-    let [accept, up, phone, look] = *LISTS.get_or_init(|| ["INPUT_GAME_MENU_ACCEPT", "INPUT_GAME_MENU_UP", "INPUT_CELLPHONE_ZOOM", "INPUT_LOOK_LR"].map(action_hash));
-    // A fridge's list (live, 2026-12-30): a menu's actions and next to nothing else. The phone's are those too.
-    let menu = on(accept) && on(up) && !on(phone) && !on(look);
-    MENU_LIST.store(menu, Relaxed);
-    let asks = on(question()) || menu;
-    ASKS.store(asks, Relaxed);
-    static ATTACKS: OnceLock<[u32; 3]> = OnceLock::new();
-    if !asks || ATTACKS.get_or_init(|| ["INPUT_ATTACK", "INPUT_MELEE_ATTACK", "INPUT_VEH_ATTACK"].map(action_hash)).iter().any(|&a| on(a)) {
+    let now = asked(&on);
+    ALARM.store(now.bed, Relaxed);
+    MENU_LIST.store(now.menu, Relaxed);
+    ASKS.store(now.asks, Relaxed);
+    if !now.asks || attacks(&on) {
         SINCE.store(0, Relaxed);
     } else if SINCE.load(Relaxed) == 0 {
         SINCE.store(crate::reborn::now_ms().max(1), Relaxed);
     }
+}
+
+/// Whether the select button's prompt, drawn now, is one a left click answers too. `is_on`: whether a mapping is.
+pub fn shows(is_on: impl Fn(u64) -> bool) -> bool {
+    let mappings = MAPPINGS.lock().unwrap_or_else(PoisonError::into_inner);
+    let on = |action: u32| mappings.iter().any(|&(of, at)| of == action && is_on(at));
+    let left = DRAWN[1].load(Relaxed);
+    FREE.load(Relaxed) && (left == 0 || left + EARLY_MS.1 < crate::reborn::now_ms()) && asked(on).asks && !attacks(on)
 }
 
 /// Each frame, before any key is fed. `held`: Enter is, in front; `menu`: a menu of the title's, a script's or a shop's.
@@ -230,6 +285,22 @@ mod tests {
         assert!(!clickable(5000, [0, 0]) && !clickable(5000, [3000, 0]), "a scene that asks for nothing");
         assert!(!clickable(5000, [5100, 5100]), "the left button has a prompt of its own");
         assert!(clickable(5000, [5100, 4000]), "one of the play before");
+    }
+
+    #[test]
+    fn what_asks_is_told_by_the_actions_on() {
+        let asks = |names: &[&str]| {
+            let on: Vec<u32> = names.iter().map(|n| action_hash(n)).collect();
+            asked(|h| on.contains(&h))
+        };
+        let list = ["INPUT_GAME_MENU_ACCEPT", "INPUT_GAME_MENU_UP"];
+        assert_eq!(asks(&list), Asked { menu: true, bed: false, asks: true });
+        assert_eq!(asks(&[&list[..], &["INPUT_LOOK_LR", "INPUT_AMBIENT_INFO_INSPECT"]].concat()), Asked { menu: true, bed: true, asks: true });
+        assert_eq!(asks(&["INPUT_SCRIPT_RDOWN"]), Asked { menu: false, bed: false, asks: true });
+        for extra in ["INPUT_LOOK_LR", "INPUT_CELLPHONE_ZOOM"] {
+            assert_eq!(asks(&[&list[..], &[extra]].concat()), Asked::default(), "{extra}");
+        }
+        assert!(TELLS.iter().all(|n| action_hash(n) != 0));
     }
 
     #[test]

@@ -126,9 +126,13 @@ pub fn select(live: &Live, standin: Standin) -> Option<bool> {
     (UP.load(Relaxed) && is_use(standin.action)).then(|| standin.own && KEYS.held(live, SELECT))
 }
 
-/// The key the prompt of `action` shows while the menu is up.
+fn shown(select: &[u32]) -> Option<u32> {
+    select.iter().find(|&&vk| vk == LEFT_MOUSE).or(select.first()).copied()
+}
+
+/// The key the prompt of `action` shows while the menu is up: the left button, where it selects.
 pub fn prompt_key(live: &Live, action: u32) -> Option<u32> {
-    (UP.load(Relaxed) && is_use(action)).then(|| live.vehicle_menu[SELECT].first().copied()).flatten()
+    (UP.load(Relaxed) && is_use(action)).then(|| shown(&live.vehicle_menu[SELECT])).flatten()
 }
 
 #[cfg(test)]
@@ -141,9 +145,10 @@ mod tests {
     const W: u32 = 0x57;
 
     #[test]
-    fn a_left_click_selects_and_the_prompt_stays_the_key() {
+    fn a_left_click_selects_and_the_prompt_shows_it() {
         let live = parse(DEFAULT_BINDINGS, pad_source);
         assert_eq!(live.vehicle_menu[SELECT], [0x20, 1]);
+        assert_eq!((super::shown(&[0x20, 1]), super::shown(&[0x45]), super::shown(&[])), (Some(1), Some(0x45), None));
         let keys = Keys::new();
         keys.step(&live, true, |vk| vk & 0xff == 1);
         assert!(keys.held(&live, SELECT) && keys.ours(1), "and it steers nothing");

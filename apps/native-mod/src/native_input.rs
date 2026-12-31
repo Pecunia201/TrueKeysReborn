@@ -1902,6 +1902,7 @@ fn bind_keyboard() {
     // The source sets of the prying minigame's right trigger, for its prompt.
     let mut prying: std::collections::HashSet<u64> = Default::default();
     let mut sip: Vec<u64> = Vec::new();
+    let mut tells: Vec<(u32, u64)> = Vec::new();
     if let Some(h) = copy((base + CONTROLS_COUNT) as u64, 12) {
         let (count, cptr) = (rd_u32(&h, 0) as usize, rd_u64(&h, 4));
         if count > 0 && count < 100_000 && let Some(c) = copy(cptr, count * CONTROL_SIZE) {
@@ -1943,6 +1944,9 @@ fn bind_keyboard() {
                     let hash = rd_u32(obj, 0x128);
                     if hash == crate::reborn::held::SIP {
                         sip.push(m);
+                    }
+                    if crate::enter::watches(hash) {
+                        tells.push((hash, m));
                     }
                     // The button as it is on Default, whose keys the bindings name ([`crate::presets`]).
                     let on_default = |src: u32| crate::presets::to_default(hash, src);
@@ -2172,6 +2176,7 @@ fn bind_keyboard() {
     unlock(base + SYSTEM_LOCK);
     crate::prompt_rebind::note_prying(prying);
     crate::punch::note_mappings(sip);
+    crate::enter::note_mappings(tells);
     let other = no_dial_hashes().iter().any(|h| active.contains(h));
     let dial = !other && dial_axes().iter().all(|h| active.contains(h));
     larp_game::prompts::hook::show_left_stick_as_mouse(dial);

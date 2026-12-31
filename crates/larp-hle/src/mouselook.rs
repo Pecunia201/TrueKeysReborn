@@ -3205,7 +3205,10 @@ fn find_prompts() {
     let base = BASE.load(Ordering::Acquire);
     let (mut areas, mut controls) = (Vec::new(), Vec::new());
     for place in larp_game::prompts::place::now() {
-        let Some(buttons) = place.controls().filter(|_| base != 0) else { continue };
+        let Some(mut buttons) = place.controls().filter(|_| base != 0) else { continue };
+        if buttons == [larp_core::pad::PadControl::RightTrigger] && crate::native::left_selects() {
+            buttons = &[larp_core::pad::PadControl::A];
+        }
         // SAFETY: sane widgets only.
         let found = unsafe {
             if !place.widgets.iter().all(|&w| widget_sane(base, w) && widget_visible(w)) {

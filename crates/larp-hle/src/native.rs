@@ -714,6 +714,22 @@ pub(crate) fn menu_arrow(high: i32) -> usize {
     MENU_ARROW.get().map_or(0, |arrow| arrow(high))
 }
 
+/// Whether a click is the title's menus' (or map's) now, asked anew.
+pub fn menu_clicks() -> bool {
+    crate::mouselook::ui_mode() != crate::modules::gameinput::menumouse::UiMode::None
+}
+
+/// The menus' prompts with the left button's picture are the select button's (A's).
+static LEFT_SELECTS: AtomicBool = AtomicBool::new(false);
+
+pub fn set_left_selects(on: bool) {
+    LEFT_SELECTS.store(on, Relaxed);
+}
+
+pub(crate) fn left_selects() -> bool {
+    LEFT_SELECTS.load(Relaxed)
+}
+
 /// The mod's own pointer on a shop's camera screen has the mouse, its buttons and its wheel.
 static SHOP_POINTER: AtomicBool = AtomicBool::new(false);
 
