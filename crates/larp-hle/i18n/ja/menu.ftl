@@ -125,6 +125,8 @@ bind-wheel-tab = 武器ホイールのタブ
 bind-slot-previous = 前のアイテム（武器ホイール）
 bind-slot-next = 次のアイテム（武器ホイール）
 bind-wheel-use = アイテムを使う（武器ホイール）
+bind-quick-use-1 = クイック使用、1つ目
+bind-quick-use-2 = クイック使用、2つ目
 bind-draw-last = 最後の武器を取り出す
 bind-put-away = 武器をしまう
 bind-sidearms = 拳銃
@@ -432,6 +434,8 @@ change-radio-foot = 徒歩中のラジオ（とラジオの音量を下げる）
 change-radio-foot-why = ヘッドホン装着中は、乗り物と同じくQの長押しでラジオを開きます。Qを短く押すとこれまで通りカバーです。Qはメニュー中に押し続けるため、音量を下げるキーはRになります。
 change-wheel-keys = 武器ホイールのキー
 change-wheel-keys-why = QとEで、横の矢印のとおりスロット内のアイテムを左右に切り替え、Rかマウスホイールで武器とアイテムを切り替えます。メニューでいつでも元に戻せます。
+change-quick-use = クイック使用のキー
+change-quick-use-why = 1と2で、1つ目と2つ目のクイック使用アイテムを使います。2つ目はこれまでFでした。
 
 ## The warning page: settings of the game that break the mod
 

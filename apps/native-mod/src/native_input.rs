@@ -89,7 +89,7 @@ pub(crate) const DEFAULT_BINDINGS: &str = include_str!("../../../docs/native-bin
 
 /// Lines of ours that came after the first version, added to a file that does not have them (an
 /// empty one, `SteadyAim =`, stays as it is).
-pub(crate) const LATER_LINES: [(&str, &str); 30] = [(
+pub(crate) const LATER_LINES: [(&str, &str); 32] = [(
     "SteadyAim",
     "# Steady aim: while it is held, the mouse turns slower when zoomed in through sights, an optic or a scope (how
 # much is in the menu, or SteadyAimSensitivity in bindings.ini). Its key does not also sprint there.
@@ -298,7 +298,6 @@ INPUT_VEH_EXIT = none, F
 INPUT_QUICK_SWAP_WEAPON = none, F
 INPUT_VEH_RAPPEL = none, F
 INPUT_VEH_PUBLIC_TRANSPORT_PRY_OPEN_ON_DOOR = none, F
-INPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY = none, F
 INPUT_RADIAL_MENU_SHORTCUT_RUP = none, F
 INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_CYCLE = none, F
 # In menus E is the next tab: their Y stays on F.
@@ -306,6 +305,15 @@ INPUT_FRONTEND_Y = none, F
 INPUT_FRONTEND_RUP = none, F
 INPUT_GAME_MENU_EXTRA_OPTION = none, F
 INPUT_MAP_POI = none, F
+",
+), (
+    "INPUT_HUD_QUICK_SELECT_QUICK_USE_PRIMARY",
+    "# The quick-use items beside the weapon wheel: the first and the second.
+INPUT_HUD_QUICK_SELECT_QUICK_USE_PRIMARY = none, 1
+",
+), (
+    "INPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY",
+    "INPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY = none, 2
 ",
 )];
 
@@ -1197,7 +1205,7 @@ fn note_press_pad(source: u32, pad: u32) {
 /// entry left, and must not be given a key stand-in of their own on top.
 static SHIELDED_SETS: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
 
-fn shielded_set(set: u64) -> bool {
+pub(crate) fn shielded_set(set: u64) -> bool {
     SHIELDED_SETS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(&set)
 }
 
@@ -4514,7 +4522,7 @@ mod steady_tests {
         assert!(new.starts_with("LS = J\r\n# SteadyAim = K\r\nRS = C\r\n\r\n# Steady") && new.contains("\r\nSteadyAim = Shift\r\n") && new.contains("\r\nPhoneMouse = Mouse3\r\n") && new.contains("\r\nINPUT_PHONE_CAMERA = none, Mouse3\r\n") && new.contains("\r\nWeaponSlot7 = 5\r\n") && new.contains("\r\nMiddleFinger = B\r\n") && new.contains("\r\nINPUT_0xE2B557A3 = B\r\n") && new.contains("\r\nVehicleInteract = Mouse2\r\n") && new.contains("\r\nVehicleCannon = T\r\n") && new.contains("\r\nGymTap = Mouse1\r\n") && new.contains("\r\nShopListUp = W\r\nShopListDown = S\r\n") && new.contains("\r\nTriggerBoxBigStep = Shift\r\n"), "{new}");
         assert!(!new.replace("\r\n", "").contains('\n'));
         assert_eq!(with_later_lines(&new, &us), None);
-        assert_eq!(with_later_lines("LS = Shift\nsteadyaim =\nPhoneMouse =\nVehicleMenuUp =\nWeaponSlot1 =\nItemSmoke =\nItemPills =\nWeaponSidearms =\nItemHeadphones =\nWeaponFlashlight =\nPhotoZoomIn =\nMouseSteer =\nMiddleFinger =\nINPUT_0xE2B557A3 =\nVehicleInteract =\nVehicleCannon =\nNitrous =\nBlinkerLeft =\nLimiterUp =\nGymTap =\nShopListUp =\nINPUT_PHONE_CAMERA =\nINPUT_NEXT_CAMERA =\nTriggerBoxPinUp =\nINPUT_DYNAMIC_SCENARIO =\nINPUT_SCRIPT_RUP =\nINPUT_ENTER =\nDrawLastWeapon =\nPutWeaponAway =\nWheelUse =\nINPUT_MAP_MENU_EXTRA_OPTION =\n", &us), None, "taken off by the player");
+        assert_eq!(with_later_lines("LS = Shift\nsteadyaim =\nPhoneMouse =\nVehicleMenuUp =\nWeaponSlot1 =\nItemSmoke =\nItemPills =\nWeaponSidearms =\nItemHeadphones =\nWeaponFlashlight =\nPhotoZoomIn =\nMouseSteer =\nMiddleFinger =\nINPUT_0xE2B557A3 =\nVehicleInteract =\nVehicleCannon =\nNitrous =\nBlinkerLeft =\nLimiterUp =\nGymTap =\nShopListUp =\nINPUT_PHONE_CAMERA =\nINPUT_NEXT_CAMERA =\nTriggerBoxPinUp =\nINPUT_DYNAMIC_SCENARIO =\nINPUT_SCRIPT_RUP =\nINPUT_ENTER =\nDrawLastWeapon =\nPutWeaponAway =\nWheelUse =\nINPUT_MAP_MENU_EXTRA_OPTION =\nINPUT_HUD_QUICK_SELECT_QUICK_USE_PRIMARY =\nINPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY =\n", &us), None, "taken off by the player");
         assert_eq!(with_later_lines("", &us), None);
     }
 

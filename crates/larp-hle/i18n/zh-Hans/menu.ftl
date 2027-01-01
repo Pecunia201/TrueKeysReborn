@@ -125,6 +125,8 @@ bind-wheel-tab = 武器轮盘标签
 bind-slot-previous = 上一个物品（武器轮盘）
 bind-slot-next = 下一个物品（武器轮盘）
 bind-wheel-use = 使用物品（武器轮盘）
+bind-quick-use-1 = 快捷使用，第一个物品
+bind-quick-use-2 = 快捷使用，第二个物品
 bind-draw-last = 拔出上次使用的武器
 bind-put-away = 收起武器
 bind-sidearms = 手枪
@@ -432,6 +434,8 @@ change-radio-foot = 步行收音机（以及调低音量）
 change-radio-foot-why = 戴着耳机步行时，按住 Q 打开收音机，与在载具中相同；轻按 Q 仍是进入掩体。因为菜单需要按住 Q，调低音量改为 R。
 change-wheel-keys = 武器轮盘按键
 change-wheel-keys-why = Q 和 E 像旁边的箭头一样向左、向右切换栏位中的物品，R 或鼠标滚轮则在武器和物品之间切换。随时可以在菜单中改回来。
+change-quick-use = 快捷使用按键
+change-quick-use-why = 1 和 2 使用第一个和第二个快捷物品。第二个原来在 F 上。
 
 ## The warning page: settings of the game that break the mod
 

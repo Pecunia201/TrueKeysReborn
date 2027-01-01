@@ -362,7 +362,10 @@ unsafe extern "win64" fn walk(sources: usize, list: usize, flag: usize) -> usize
         unsafe { ((list + LIST_COUNT) as *mut i32).write(new_count) };
         return new_count as usize;
     }
-    match swap(icons, before, after, icon as i32) {
+    // The grab on its own key: its pad entry went to the key's stand-in, so the title had no picture to draw.
+    let drawn = swap(icons, before, after, icon as i32)
+        .or_else(|| crate::native_input::shielded_set(sources as u64).then(|| put(icons, before, after, icon as i32)).flatten());
+    match drawn {
         Some(new_count) => {
             // SAFETY: as above.
             unsafe { ((list + LIST_COUNT) as *mut i32).write(new_count) };
@@ -645,6 +648,16 @@ fn swap(icons: &mut [i32], before: i32, after: i32, icon: i32) -> Option<i32> {
     Some(before + 1)
 }
 
+/// Where a walk added nothing: `icon`, and the new count; `None` when it added one, or the list is full or has it.
+fn put(icons: &mut [i32], before: i32, after: i32, icon: i32) -> Option<i32> {
+    let at = usize::try_from(before).ok().filter(|_| before == after)?;
+    if icons.get(..at)?.contains(&icon) {
+        return None;
+    }
+    *icons.get_mut(at)? = icon;
+    Some(before + 1)
+}
+
 /// When `key` is one way of the wheel and the picture before what a walk added is the other way's, that picture becomes
 /// the wheel both ways, for the two; returns the new count.
 fn one_wheel(icons: &mut [i32], before: i32, after: i32, key: u8) -> Option<i32> {
@@ -672,7 +685,16 @@ fn joined(icons: &mut [i32], before: i32, after: i32, other: i32, both: i32) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::{both_triggers, collapse_trigger_icons, holds, joined, mapping_sets, one_wheel, shows_own_key, swap};
+    use super::{both_triggers, collapse_trigger_icons, holds, joined, mapping_sets, one_wheel, put, shows_own_key, swap};
+
+    #[test]
+    fn a_prompt_with_no_picture_gets_its_keys() {
+        let mut icons = [7, 0, 0, 0, 0, 0];
+        assert_eq!((put(&mut icons, 1, 1, 42), icons[..2].to_vec()), (Some(2), vec![7, 42]));
+        assert_eq!(put(&mut icons, 2, 2, 42), None, "there already");
+        assert_eq!(put(&mut icons, 1, 2, 9), None, "the title drew one");
+        assert_eq!(put(&mut icons, 6, 6, 9), None, "no room");
+    }
 
     #[test]
     fn the_sets_of_a_lines_mappings_are_read_from_its_list() {

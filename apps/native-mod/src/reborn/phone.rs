@@ -8,6 +8,9 @@ const IDLE_MS: u64 = 120;
 /// See [`Phone::post`].
 const TURN_MS: u64 = 600;
 const SOONEST_MS: u64 = 140;
+/// What is left of a stroke of the hand after its first post: for this long it is no second one. A slow or long
+/// one goes on for up to half a second (recorded); only a hand that is still moving after that scrolls on.
+const STROKE_MS: u64 = 650;
 
 pub type Move = (i32, i32);
 
@@ -20,11 +23,13 @@ pub struct Phone {
     went: (i32, u64),
     /// How far the other way since.
     back: i32,
+    /// When this stroke of the hand made its first post, for [`Phone::post`]; `None`: not yet.
+    first: Option<u64>,
 }
 
 impl Phone {
     pub const fn new() -> Self {
-        Self { sum: (0, 0), last_move: 0, next: 0, second: None, went: (0, 0), back: 0 }
+        Self { sum: (0, 0), last_move: 0, next: 0, second: None, went: (0, 0), back: 0, first: None }
     }
 
     /// Movement in, the step out. `counts` = for one step, `whole` = the size of the step given.
@@ -57,18 +62,31 @@ impl Phone {
 
     /// The same among big posts. The further the mouse went, the sooner comes the next ([`SOONEST_MS`]), and what
     /// was left over counts for it. For [`TURN_MS`] after one, movement the other way is only the mouse put back,
-    /// unless it is far.
+    /// unless it is far. One stroke of the hand is one post: only one that goes on past [`STROKE_MS`] makes more.
     pub fn post(&mut self, (dx, dy): Move, now: u64, counts: i32, whole: i32, gap: u64) -> Option<Move> {
         let since = now.saturating_sub(self.went.1);
+        if now.saturating_sub(self.last_move) >= IDLE_MS {
+            self.first = None;
+        }
         if dy.signum() * self.went.0 < 0 && since < TURN_MS {
             (self.sum, self.last_move) = ((0, 0), now);
             self.back += dy.abs();
+            // More than the hand's own recoil: another stroke.
+            if self.back >= counts / 4 {
+                self.first = None;
+            }
             if self.back < 2 * counts {
                 return None;
             }
             (self.sum, self.next) = ((0, dy.signum() * counts), now);
         } else if dy != 0 {
             self.back = 0;
+        }
+        if self.first.is_some_and(|at| now.saturating_sub(at) < STROKE_MS) {
+            // Half a post of it counts, so that a slow hand loses nothing.
+            let half = counts / 2;
+            (self.sum, self.last_move) = ((0, self.sum.1.saturating_add(dy).clamp(-half, half)), now);
+            return None;
         }
         let along = if now.saturating_sub(self.last_move) >= IDLE_MS { dy } else { self.sum.1.saturating_add(dy) };
         let far = (along.abs() - counts).clamp(0, counts) as u64;
@@ -78,7 +96,9 @@ impl Phone {
         let step = self.add((dx, dy), now, counts, whole, gap);
         if let Some((_, y)) = step.filter(|s| s.1 != 0) {
             (self.went, self.back) = ((y.signum(), now), 0);
-            if self.second.is_none() {
+            if self.first.is_none() {
+                self.first = Some(now);
+            } else if self.second.is_none() {
                 self.sum.1 = y.signum() * (along.abs() - counts).clamp(0, counts / 2);
             }
         }
@@ -129,9 +149,25 @@ mod tests {
 
     #[test]
     fn among_posts_the_faster_the_mouse_the_sooner_the_next() {
-        // A second of it, a frame each 8 ms.
-        let n = |dy| { let mut p = Phone::new(); (0..125).filter(|i| p.post((0, dy), 1000 + i * 8, 120, 100, 200).is_some()).count() };
-        assert_eq!((n(2), n(4), n(20)), (2, 4, 7));
+        // Two seconds of it, a frame each 8 ms: the first at once, more only for a hand that goes on.
+        let n = |dy| { let mut p = Phone::new(); (0..250).filter(|i| p.post((0, dy), 1000 + i * 8, 120, 100, 200).is_some()).count() };
+        assert_eq!((n(2), n(4), n(20)), (3, 6, 10));
+    }
+
+    #[test]
+    fn among_posts_one_stroke_of_the_hand_is_one() {
+        for way in [-1, 1] {
+            let mut p = Phone::new();
+            let mut go = |dy: i32, n: u64, from: u64| (0..n).filter_map(|i| p.post((0, way * dy), from + i * 16, 120, 100, 200)).collect::<Vec<_>>();
+            assert_eq!(go(50, 16, 1000), [(0, way * 100)], "a fast long one: 800 counts in a quarter of a second");
+            assert_eq!(go(50, 16, 1400), [(0, way * 100)], "the next, the mouse lifted between");
+            assert!(go(-20, 11, 1660).is_empty(), "put back on the table");
+            assert_eq!(go(50, 10, 1850), [(0, way * 100)], "and the next at once");
+            assert_eq!(go(25, 20, 2500), [(0, way * 100)], "a slower one, a third of a second");
+            // Recorded: one move, its second post came 400 ms after the first.
+            assert_eq!(go(18, 36, 3000), [(0, way * 100)], "a long one, over half a second");
+            assert!(go(50, 75, 4000).len() > 2, "a sweep that goes on for 1.2 s scrolls on");
+        }
     }
 
     #[test]

@@ -125,6 +125,8 @@ bind-wheel-tab = 무기 휠 탭
 bind-slot-previous = 이전 아이템  (무기 휠)
 bind-slot-next = 다음 아이템  (무기 휠)
 bind-wheel-use = 아이템 사용  (무기 휠)
+bind-quick-use-1 = 빠른 사용, 첫 번째
+bind-quick-use-2 = 빠른 사용, 두 번째
 bind-draw-last = 마지막 무기 꺼내기
 bind-put-away = 무기 넣기
 bind-sidearms = 권총류
@@ -432,6 +434,8 @@ change-radio-foot = 도보 중 라디오  (및 라디오 음량 낮추기)
 change-radio-foot-why = 헤드폰을 쓰면 탈것에서처럼 Q를 길게 눌러 라디오를 엽니다. Q를 짧게 누르면 그대로 엄폐입니다. 메뉴 중에는 Q를 누르고 있으므로 음량 낮추기는 R로 바뀝니다.
 change-wheel-keys = 무기 휠 키
 change-wheel-keys-why = Q와 E는 옆의 화살표처럼 슬롯의 아이템을 왼쪽과 오른쪽으로 넘기고, R 또는 마우스 휠은 무기와 아이템을 전환합니다. 메뉴에서 언제든지 되돌릴 수 있습니다.
+change-quick-use = 빠른 사용 키
+change-quick-use-why = 1과 2로 첫 번째와 두 번째 빠른 사용 아이템을 사용합니다. 두 번째는 F였습니다.
 
 ## The warning page: settings of the game that break the mod
 

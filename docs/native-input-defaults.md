@@ -142,6 +142,7 @@ These are the defaults of [`native-bindings.example.ini`](native-bindings.exampl
 | Weapon wheel tab (weapons / items) | R, and wheel up / down | `INPUT_HUD_QUICK_SELECT_NEXT_WHEEL`. Letting go of the wheel's key on an item takes it too, as the game does with a weapon |
 | Previous item in slot (in weapon wheel) | Q | `INPUT_HUD_QUICK_SELECT_PREV_ITEM` |
 | Next item in slot (in weapon wheel) | E | `INPUT_HUD_QUICK_SELECT_NEXT_ITEM` |
+| Quick use, first / second item | 1 / 2 | `INPUT_HUD_QUICK_SELECT_QUICK_USE_PRIMARY`, `INPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY` |
 | Equip / use item (in weapon wheel) | LMB, and Space | `WheelUse`; Space is the line `A` |
 | Draw last weapon (nothing in hand) | Wheel up | `DrawLastWeapon` |
 | Put weapon away | Wheel down | `PutWeaponAway` |
@@ -247,7 +248,7 @@ A race drone has no yaw actions: it yaws on the look's left / right (`INPUT_LOOK
 | `MouseBikeLean` | `1` | `0`: the mouse only steers; the lean keys still lean. |
 | `MousePlaneAxes`, `MouseHelicopterAxes` | `roll` | The mouse's left / right: `roll` or `yaw`. |
 | `MousePlaneInvert`, `MouseHelicopterInvert` | `0` | `1`: pushing the mouse forward raises the nose. |
-| `MouseCarCameraReturns`, ... | `1` | `1`: the camera swings back behind once the mouse has rested 3 seconds; `0`: it stays where the mouse left it. A controller always brings it back. |
+| `MouseCarCameraReturns`, ... | `0` | `1`: the camera swings back behind once the mouse has rested 3 seconds; `0`: it stays where the mouse left it. A controller always brings it back. |
 
 **Speed limiter and cruise control.** Off until turned on in the menu's LAB tab. In a car, on a motorcycle or in a boat the wheel sets a speed limit, from 0 to 100% of the vehicle's own top speed in steps of 5. A small bar shows it and fades out after 2.5 seconds; it stays away in cutscenes and cinematic cameras. At 0% the gas key still starts the engine, and the number flashes when the key is pressed again or held. Going faster than the limit, the vehicle brakes down to it, with the gas key held or not. The brake key brakes as deep as the limit too (50% is half the brake), and from a standstill it backs up by it (100% backwards is 30% of the top speed). The percentage is also the deepest the pedal goes, in cruise too, so a low one does not spin the wheels; up a hill the vehicle may stay below its speed. Another vehicle than the last one starts at 85%; back in the last one its limit is kept, until the game is closed. The wheel turned up with the middle mouse button held is cruise: it begins with the speed there is and holds it, shown in blue above the limit, and the wheel then changes that speed instead of the limit. Too fast, it coasts, and brakes softly only when it is about 30 km/h over. The gas key adds to it, up to the limit. The brake key ends it, and so do the wheel below 0%, getting out and opening a menu; the limit is what it was. While driving, the middle button is told to the game only once it is let go (the phone) or has been held 0.35 seconds without the wheel (the car scanner app). With the weapon wheel, the radio or the phone up, the wheel is theirs. In `bindings.ini`:
 

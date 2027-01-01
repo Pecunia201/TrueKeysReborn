@@ -125,6 +125,8 @@ bind-wheel-tab = Waffenrad: Seite wechseln
 bind-slot-previous = Voriger Gegenstand  (Waffenrad)
 bind-slot-next = Nächster Gegenstand  (Waffenrad)
 bind-wheel-use = Gegenstand nehmen  (Waffenrad)
+bind-quick-use-1 = Schnellnutzung, 1. Gegenstand
+bind-quick-use-2 = Schnellnutzung, 2. Gegenstand
 bind-draw-last = Letzte Waffe ziehen
 bind-put-away = Waffe wegstecken
 bind-sidearms = Faustfeuerwaffen
@@ -433,6 +435,8 @@ change-radio-foot = Radio zu Fuß  (und Radio leiser)
 change-radio-foot-why = Halte Q für das Radio zu Fuß mit Kopfhörern, wie im Fahrzeug; kurz Q drücken ist weiter Deckung. Leiser liegt jetzt auf R, weil Q für das Menü gehalten wird.
 change-wheel-keys = Tasten im Waffenrad
 change-wheel-keys-why = Q und E gehen nach links und rechts durch die Gegenstände eines Platzes, wie die Pfeile daneben, und R oder das Mausrad wechselt zwischen Waffen und Gegenständen. Im Menü lässt sich das jederzeit zurückstellen.
+change-quick-use = Tasten zur Schnellnutzung
+change-quick-use-why = 1 und 2 benutzen den ersten und den zweiten Gegenstand der Schnellnutzung. Der zweite lag auf F.
 
 ## The warning page: settings of the game that break the mod
 

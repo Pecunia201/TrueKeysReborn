@@ -125,6 +125,8 @@ bind-wheel-tab = Karta koła broni
 bind-slot-previous = Poprzedni przedmiot  (koło broni)
 bind-slot-next = Następny przedmiot  (koło broni)
 bind-wheel-use = Użyj przedmiotu  (koło broni)
+bind-quick-use-1 = Szybkie użycie, przedmiot 1
+bind-quick-use-2 = Szybkie użycie, przedmiot 2
 bind-draw-last = Wyciągnij ostatnią broń
 bind-put-away = Schowaj broń
 bind-sidearms = Broń krótka
@@ -434,6 +436,8 @@ change-radio-foot = Radio pieszo  (i ciszej w radiu)
 change-radio-foot-why = Przytrzymaj Q, aby otworzyć radio pieszo ze słuchawkami, jak w pojeździe; krótkie Q to nadal osłona. Ciszej jest teraz na R, bo Q trzyma się dla menu.
 change-wheel-keys = Klawisze koła broni
 change-wheel-keys-why = Q i E przechodzą w lewo i w prawo przez przedmioty w polu, jak strzałki obok, a R lub kółko myszy przełącza między bronią a przedmiotami. W menu możesz to w każdej chwili cofnąć.
+change-quick-use = Klawisze szybkiego użycia
+change-quick-use-why = 1 i 2 używają pierwszego i drugiego przedmiotu szybkiego użycia. Drugi był pod F.
 
 ## The warning page: settings of the game that break the mod
 

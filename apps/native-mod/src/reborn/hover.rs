@@ -396,6 +396,11 @@ struct Target {
     rest: [i32; 4],
 }
 
+/// Big posts, one under the other. None at all: as it `was` on this screen.
+fn are_posts(items: &[Item], was: bool) -> bool {
+    if items.is_empty() { was } else { items.iter().all(|i| i.h > 300.0) }
+}
+
 /// Messages or reminders: a long list, its rows below each other and all alike. Not a few panels or
 /// buttons (the fitness app has two, one of them higher than the screen): those have more inside,
 /// which only the phone's own steps get to.
@@ -806,6 +811,8 @@ struct Hover {
     home: bool,
     opened: Option<usize>,
     again: Option<(Act, u64)>,
+    /// This screen showed big posts when last looked at.
+    posts: bool,
     top: Top,
     /// What was logged about it last, and how many lines so far.
     said: Option<Then>,
@@ -885,6 +892,7 @@ fn moved_in(base: usize, d: (i32, i32), now: u64, counts: i32, note: &mut dyn Fn
         h.pointer.reset();
         h.noted = false;
         h.top = Top::default();
+        h.posts = false;
         (h.rows, h.run) = (Rows::default(), (0, 0, 0));
     }
     let of = (found.first().map_or(0, |f| if let Act::Row { list, .. } = f.act { list } else { 0 }), found.len());
@@ -916,8 +924,15 @@ fn moved_in(base: usize, d: (i32, i32), now: u64, counts: i32, note: &mut dyn Fn
     h.home = apps;
     HOME.store(apps, Ordering::Relaxed);
     // Big posts, one under the other, go one by one by the phone's own steps.
-    let posts = !all.is_empty() && all.iter().all(|i| i.h > 300.0);
-    APP.store(!apps && !posts, Ordering::Relaxed);
+    // While the feed puts others in their place there may be none for a moment: still posts, and no page for the
+    // unseen pointer, which scrolls on by itself at the top and bottom.
+    let posts = are_posts(&all, h.posts);
+    h.posts = posts;
+    if APP.swap(!apps && !posts, Ordering::Relaxed) == (apps || posts) && h.told < 60 {
+        h.told += 1;
+        let sizes: Vec<String> = all.iter().take(8).map(|i| format!("{:.0}x{:.0}", i.w, i.h)).collect();
+        note(format!("the mouse is {} here, {} items {}", if apps || posts { "in steps" } else { "an unseen pointer" }, all.len(), sizes.join(" ")));
+    }
     // A notch is the movement from one app to the next. Where the home screen has gone since, a step of the phone's own.
     let notches = NOTCHES.swap(0, Ordering::Relaxed);
     if !apps && !posts && POINTER.load(Ordering::Relaxed) {
@@ -1560,6 +1575,13 @@ mod tests {
 
     unsafe extern "system" {
         fn VirtualAlloc(at: usize, size: usize, kind: u32, protect: u32) -> usize;
+    }
+
+    #[test]
+    fn a_feed_with_no_posts_for_a_moment_is_still_one() {
+        let of = |h: f32| vec![Item { x: 256.0, y: 437.0, w: 512.0, h }; 3];
+        assert!(are_posts(&of(875.0), false) && are_posts(&[], true));
+        assert!(!are_posts(&[], false) && !are_posts(&of(164.0), true));
     }
 
     /// Sizes from the game: fitness, an app of four panels, reminders, messages.

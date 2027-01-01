@@ -158,6 +158,7 @@ These are a US keyboard's. On other layouts you start with the keys in the same 
 | Mouse wheel up | With empty hands: take out your last weapon |
 | Mouse wheel down | Put your weapon away |
 | `1` / `2` / `3` / `4` | Sidearms / long guns / melee / explosives |
+| `1` / `2`, with the wheel open | First / second quick-use item |
 | `5` / `H` | Binoculars, flashlight, fishing rod / flashlight in the hand |
 | Key left of `1` | Healing pills; with `Shift`, an adrenaline shot |
 | `Shift`+`1` to `8` | Smoke / mask / body armor / glasses / hat / drop the bag / bike helmet / headphones |

@@ -48,7 +48,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { always: false, speed: DEFAULT_SPEED, yaw: false, invert: false, lean: true, returns: true }
+        Self { always: false, speed: DEFAULT_SPEED, yaw: false, invert: false, lean: true, returns: false }
     }
 }
 
@@ -62,7 +62,7 @@ struct Cell {
 }
 
 static NOW: [Cell; KINDS.len()] = [const {
-    Cell { always: AtomicBool::new(false), speed: AtomicU32::new(DEFAULT_SPEED.to_bits()), yaw: AtomicBool::new(false), invert: AtomicBool::new(false), lean: AtomicBool::new(true), returns: AtomicBool::new(true) }
+    Cell { always: AtomicBool::new(false), speed: AtomicU32::new(DEFAULT_SPEED.to_bits()), yaw: AtomicBool::new(false), invert: AtomicBool::new(false), lean: AtomicBool::new(true), returns: AtomicBool::new(false) }
 }; KINDS.len()];
 
 pub(crate) fn set(all: [Settings; KINDS.len()]) {

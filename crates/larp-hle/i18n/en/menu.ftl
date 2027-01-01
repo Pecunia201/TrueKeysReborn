@@ -190,6 +190,8 @@ bind-slot-previous = Previous item in slot  (in weapon wheel)
 bind-slot-next = Next item in slot  (in weapon wheel)
 # In the weapon wheel: takes the item pointed at in hand, or uses it (a snack, a smoke).
 bind-wheel-use = Equip / use item  (in weapon wheel)
+bind-quick-use-1 = Quick use, first item
+bind-quick-use-2 = Quick use, second item
 # With nothing in the hand: takes out the weapon that was in it last.
 bind-draw-last = Draw last weapon
 bind-put-away = Put weapon away
@@ -652,6 +654,8 @@ change-radio-foot = Radio on foot  (and radio volume down)
 change-radio-foot-why = Hold Q for the radio on foot with headphones on, as in a vehicle; a tap of Q is still cover. Volume down moves to R, as Q is held for the menu.
 change-wheel-keys = Weapon wheel keys
 change-wheel-keys-why = Q and E go left and right through the items in a slot, like the arrows beside it, and R or the mouse wheel switches between Weapons and Items. The menu can switch them back at any time.
+change-quick-use = Quick-use keys
+change-quick-use-why = 1 and 2 use the first and the second quick-use item. The second was on F, which now only gets you in and out of vehicles and the like.
 
 ## The warning page: settings of the game that break the mod
 

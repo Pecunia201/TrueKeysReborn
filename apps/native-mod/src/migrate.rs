@@ -74,6 +74,12 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
             ("INPUT_HUD_QUICK_SELECT_NEXT_WHEEL", Some("none, E"), "none, R, WheelUp, WheelDown"),
         ],
     },
+    Migration {
+        version: "2.0.10",
+        title: "change-quick-use",
+        why: "change-quick-use-why",
+        lines: &[("INPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY", Some("none, F"), "none, 2")],
+    },
 ];
 
 /// `1.3.0` as numbers to compare; what does not read is 0.
@@ -150,6 +156,11 @@ mod tests {
 
     const LAST_RELEASE: &str = include_str!("last_release_bindings.ini");
 
+    /// That file with a line later releases added to it, and this one changed.
+    fn released() -> String {
+        format!("{LAST_RELEASE}\nINPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY = none, F\n")
+    }
+
     fn lines(text: &str) -> Vec<(String, String)> {
         text.lines()
             .filter(|l| !l.trim_start().starts_with('#'))
@@ -208,7 +219,7 @@ mod tests {
 
     #[test]
     fn the_last_release_is_asked_about_all_of_them_as_defaults() {
-        let changes = pending(LAST_RELEASE, &Moved::new());
+        let changes = pending(&released(), &Moved::new());
         assert_eq!(changes.len(), MIGRATIONS.len());
         assert!(changes.iter().all(|c| !c.custom), "{changes:?}");
         let menu = &changes[0];
@@ -218,16 +229,16 @@ mod tests {
 
     #[test]
     fn keys_of_their_own_are_marked_and_answered_ones_left_out() {
-        let text = LAST_RELEASE.replace("INPUT_VEH_OPEN_VEHICLE_MENU = none, Y", "INPUT_VEH_OPEN_VEHICLE_MENU = none, U");
+        let text = released().replace("INPUT_VEH_OPEN_VEHICLE_MENU = none, Y", "INPUT_VEH_OPEN_VEHICLE_MENU = none, U");
         let changes = pending(&text, &Moved::new());
         assert!(changes[0].custom && !changes[1].custom);
         // Already the new keys: not asked.
-        let text = LAST_RELEASE.replace("INPUT_VEH_OPEN_VEHICLE_MENU = none, Y", "INPUT_VEH_OPEN_VEHICLE_MENU = Q, none");
+        let text = released().replace("INPUT_VEH_OPEN_VEHICLE_MENU = none, Y", "INPUT_VEH_OPEN_VEHICLE_MENU = Q, none");
         assert!(pending(&text, &Moved::new()).iter().all(|c| c.lines[0].name != "INPUT_VEH_OPEN_VEHICLE_MENU"));
         // Brought to this version: nothing.
-        let text = format!("{LAST_RELEASE}\nMigratedTo = {}\n", MIGRATIONS.last().unwrap().version);
+        let text = format!("{}\nMigratedTo = {}\n", released(), MIGRATIONS.last().unwrap().version);
         assert!(pending(&text, &Moved::new()).is_empty());
-        let text = format!("{LAST_RELEASE}\nMigratedTo = 1.2.9\n");
+        let text = format!("{}\nMigratedTo = 1.2.9\n", released());
         assert_eq!(pending(&text, &Moved::new()).len(), MIGRATIONS.len());
     }
 

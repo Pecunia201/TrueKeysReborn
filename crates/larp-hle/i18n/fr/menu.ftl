@@ -126,6 +126,8 @@ bind-wheel-tab = Onglet de la roue des armes
 bind-slot-previous = Objet précédent  (roue des armes)
 bind-slot-next = Objet suivant  (roue des armes)
 bind-wheel-use = Prendre l'objet  (roue des armes)
+bind-quick-use-1 = Usage rapide, objet 1
+bind-quick-use-2 = Usage rapide, objet 2
 bind-draw-last = Sortir la dernière arme
 bind-put-away = Ranger l'arme
 bind-sidearms = Armes de poing
@@ -462,6 +464,8 @@ change-radio-foot = Radio à pied  (et baisser le volume)
 change-radio-foot-why = Maintenez Q pour la radio à pied avec le casque, comme en véhicule ; un appui bref sur Q met toujours à couvert. Baisser le volume passe sur R, car Q est maintenu pour le menu.
 change-wheel-keys = Touches de la roue des armes
 change-wheel-keys-why = Q et E parcourent les objets d'une case vers la gauche et la droite, comme les flèches à côté, et R ou la molette passe des armes aux objets. Le menu permet de revenir en arrière à tout moment.
+change-quick-use = Touches d'usage rapide
+change-quick-use-why = 1 et 2 utilisent le premier et le second objet d'usage rapide. Le second était sur F.
 
 ## The warning page: settings of the game that break the mod
 

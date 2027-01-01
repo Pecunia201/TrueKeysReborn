@@ -125,6 +125,8 @@ bind-wheel-tab = Scheda della ruota delle armi
 bind-slot-previous = Oggetto precedente  (ruota delle armi)
 bind-slot-next = Oggetto successivo  (ruota delle armi)
 bind-wheel-use = Usa oggetto  (ruota delle armi)
+bind-quick-use-1 = Uso rapido, oggetto 1
+bind-quick-use-2 = Uso rapido, oggetto 2
 bind-draw-last = Estrai l'ultima arma
 bind-put-away = Riponi l'arma
 bind-sidearms = Pistole
@@ -433,6 +435,8 @@ change-radio-foot = Radio a piedi  (e volume radio giù)
 change-radio-foot-why = Tieni premuto Q per la radio a piedi con le cuffie, come in un veicolo; un tocco di Q resta il riparo. Il volume giù passa a R, perché Q è tenuto premuto per il menu.
 change-wheel-keys = Tasti della ruota delle armi
 change-wheel-keys-why = Q ed E scorrono a sinistra e a destra gli oggetti di uno slot, come le frecce accanto, e R o la rotellina passa da armi a oggetti. Dal menu puoi tornare indietro quando vuoi.
+change-quick-use = Tasti di uso rapido
+change-quick-use-why = 1 e 2 usano il primo e il secondo oggetto di uso rapido. Il secondo era su F.
 
 ## The warning page: settings of the game that break the mod
 

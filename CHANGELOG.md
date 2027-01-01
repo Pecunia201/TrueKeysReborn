@@ -2,6 +2,18 @@
 
 Each version's section is the text of its release page.
 
+## 2.0.10
+
+- **The phone's photo app no longer skips a post:** one move of the mouse is one post. Keep moving and it scrolls on.
+- **Quick-use items are on `1` and `2`.** The first had no key of its own, and the second was on `F`. Each has its own row in the
+  menu now.
+- **In vehicles the camera stays where you leave it.** It no longer swings back behind you by itself. This is for new installs:
+  if you have the mod already, your setting stays, and you can change it for each vehicle in the menu.
+- **The prompt for grabbing someone from behind shows its key**, `T`.
+
+To update, close the game and replace `native_input.dll`; your keys stay. The menu asks once whether you want `2` for the second
+quick-use item. New to CNF? The [README](https://github.com/Pecunia201/EasyKeys#cnf-20) has the steps.
+
 ## 2.0.9
 
 **TrueKeysReborn is called EasyKeys now.** It is the same project; old links still work.
