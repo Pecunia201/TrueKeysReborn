@@ -27,8 +27,7 @@ Native keyboard and mouse controls for one console build of a game that PC hosts
 **Had version 1.0.5 or older?** Take it out first: close the game, open the old `truekeys.exe`, pick your host and
 press **Uninstall**. By hand in Darner: delete `radio-mouse.dll` from the `mods` folder.
 
-1. Download the newest zip from [Releases](https://github.com/Pecunia201/EasyKeys/releases): `EasyKeys-<version>.zip`, or
-   `TrueKeysReborn-2.0.8.zip` while that is the newest.
+1. Download `EasyKeys-<version>.zip` from [Releases](https://github.com/Pecunia201/EasyKeys/releases).
 2. With the game closed, copy `native_input.dll` from the zip's `mods` folder into your host's `mods` folder (below). **CNF is
    different:** see [CNF 2.0](#cnf-20).
 3. Start the game as usual.

@@ -3419,11 +3419,13 @@ fn steady_masked(live: &native_live::Live, button: u32, vk: u32, zoomed: bool) -
 
 /// The keys that are more while held ([`crate::reborn::held`]).
 fn held_keys() {
-    let play = our_window_in_front() && larp_hle::native::mouse_captured() && !PHONE_OUT.load(Ordering::Relaxed) && !viewfinder();
+    let front = our_window_in_front() && larp_hle::native::mouse_captured();
+    let out = PHONE_OUT.load(Ordering::Relaxed);
+    let play = front && !out && !viewfinder();
     native_live::read(|live| {
         let held = |source: u32| live.buttons.get(&source).is_some_and(|keys| keys.iter().any(|&vk| key_state(vk)));
         let foot = play && !DRIVING.load(Ordering::Relaxed) && !held(LT_SOURCE) && !held(0x3008);
-        crate::reborn::held::step(live, foot, play);
+        crate::reborn::held::step(live, foot, play, [front, PHONE_OPENS.load(Ordering::Relaxed), out]);
     });
 }
 

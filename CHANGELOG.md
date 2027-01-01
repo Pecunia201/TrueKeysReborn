@@ -2,6 +2,16 @@
 
 Each version's section is the text of its release page.
 
+## 2.0.9
+
+**TrueKeysReborn is called EasyKeys now.** It is the same project; old links still work.
+
+- **The car scanner app works again:** hold `Q` to scan a car. With headphones on, only a short tap of it got through.
+  ([#1](https://github.com/Pecunia201/EasyKeys/issues/1))
+
+To update, close the game and replace `native_input.dll`; your keys stay. New to CNF? The
+[README](https://github.com/Pecunia201/EasyKeys#cnf-20) has the steps.
+
 ## 2.0.8
 
 - **No more crash in CNF 2.0 without a controller plugged in.**

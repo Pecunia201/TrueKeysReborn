@@ -1,7 +1,8 @@
 //! What the mouse does while a key is held.
 //! - The radio on foot shares the cover key: a tap takes cover (once let go), held it opens the radio's menu. Only while
 //!   there is a radio to open (headphones on), not while aiming. Else the key is the cover's as ever. With something to
-//!   eat or drink in the hand it is only the radio's: the left button does that ([`crate::sip`]).
+//!   eat or drink in the hand it is only the radio's: the left button does that ([`crate::sip`]). In the car scanner app
+//!   the key is the game's alone, held as long as it is ([`Scanner`]).
 //! - The radio's menu, on foot and in a vehicle: the mouse sideways goes through the stations, up / down through the
 //!   menu's rows.
 //! - The character picker: a flick of the mouse to a side is the next character. The camera stays. A tap of its key is
@@ -84,6 +85,54 @@ impl Shared {
     }
 }
 
+/// The car scanner app, which the phone's key held opens and RB held scans in. No action tells it: it is there when the key
+/// was pressed (or the phone was out) and the game then no longer opens the phone, with no phone out, until it does again.
+struct Scanner {
+    /// When the phone's key was last held, or the phone out; `None`: no app can come.
+    came: Option<u64>,
+    up: bool,
+}
+
+/// The app comes within this of the key.
+const COMES_MS: u64 = 1500;
+
+impl Scanner {
+    const fn new() -> Self {
+        Self { came: None, up: false }
+    }
+
+    /// `key`: a key of the phone's is held; `opens`: the game would open the phone; `out`: it is out. Whether the app is up.
+    fn feed(&mut self, key: bool, opens: bool, out: bool, now: u64) -> bool {
+        if out || (key && opens) {
+            *self = Self { came: Some(now), up: false };
+            return false;
+        }
+        let Some(came) = self.came else { return false };
+        if opens || (!self.up && now.saturating_sub(came) >= COMES_MS) {
+            if self.up || now.saturating_sub(came) >= COMES_MS {
+                *self = Self::new();
+            }
+            return false;
+        }
+        self.up = true;
+        true
+    }
+}
+
+static SCANNER: Mutex<Scanner> = Mutex::new(Scanner::new());
+
+/// Whether the car scanner app is up, each frame. `front`: the game has the keys.
+fn scanner(live: &Live, front: bool, opens: bool, out: bool, now: u64) -> bool {
+    static UP: AtomicBool = AtomicBool::new(false);
+    let named = ["INPUT_PHONE", "INPUT_PHONE_CAMERA"].into_iter().filter_map(|name| live.actions.get(&action_hash(name)));
+    let key = front && named.flat_map(|action| &action.keys).chain(&live.phone_mouse).any(|&vk| key_state(vk));
+    let up = lock(&SCANNER).feed(key, opens, out, now);
+    if UP.swap(up, Relaxed) != up {
+        tracing::info!(up, "native input: the car scanner app (the radio's key is the game's)");
+    }
+    up
+}
+
 static KEY: Mutex<Shared> = Mutex::new(Shared::new());
 /// The character picker's key.
 static PICKER_KEY: Mutex<Shared> = Mutex::new(Shared::new());
@@ -107,15 +156,16 @@ fn shared_key(live: &Live) -> Option<u32> {
 }
 
 /// Each frame, before any key is fed. `foot`: on foot with nothing else that has the keys (aiming, a menu, the
-/// phone, the weapon wheel); `play`: the game has the mouse and the phone is away.
-pub fn step(live: &Live, foot: bool, play: bool) {
+/// phone, the weapon wheel); `play`: the game has the mouse and the phone is away. `front`, `opens`, `out`: [`scanner`].
+pub fn step(live: &Live, foot: bool, play: bool, [front, opens, out]: [bool; 3]) {
     let now = now_ms();
+    let scans = scanner(live, front, opens, out, now);
     // Not the click that presses it for a drink.
     let down = play && shared_key(live).is_some_and(|vk| !crate::sip::holds(vk) && key_state(vk));
     {
         let mut key = lock(&KEY);
         key.away(play);
-        key.step(down, foot && MAY_OPEN.load(Relaxed), now);
+        key.step(down, foot && !scans && MAY_OPEN.load(Relaxed), now);
     }
 
     static PICKER: Mutex<Steps> = Mutex::new(Steps::new());
@@ -216,7 +266,7 @@ pub fn radio(motion: Option<(i32, i32)>) -> [f32; 2] {
 
 #[cfg(test)]
 mod tests {
-    use super::{COVER, HOLD_MS, MINIMAP, NAMES, PRESS_MS, Shared, drink_key, picker_key, shared_key};
+    use super::{COMES_MS, COVER, HOLD_MS, MINIMAP, NAMES, PRESS_MS, Scanner, Shared, drink_key, picker_key, shared_key};
     use crate::native_input::{DEFAULT_BINDINGS, action_hash, pad_source};
     use crate::native_live::{Standin, parse};
 
@@ -236,6 +286,37 @@ mod tests {
         assert!(key.held(3000));
         key.step(false, false, 3100);
         assert_eq!((key.held(3100), key.tapped(3100)), (false, None), "no cover after the radio");
+    }
+
+    #[test]
+    fn in_the_car_scanner_the_key_is_the_games_as_long_as_it_is_held() {
+        // The phone's key held, as recorded: the game stops opening the phone once the app is up, the key let go or not.
+        let mut app = Scanner::new();
+        assert!(!app.feed(false, true, false, 1000) && !app.feed(true, true, false, 1100) && !app.feed(true, true, false, 1400));
+        assert!(app.feed(true, false, false, 1700) && app.feed(false, false, false, 2100));
+        let mut key = Shared::new();
+        for now in [60_000, 60_000 + HOLD_MS, 62_000] {
+            let up = app.feed(false, false, false, now);
+            key.step(true, !up, now);
+            assert_eq!((up, key.held(now), key.tapped(now)), (true, false, None), "no radio, and the press as it is");
+        }
+        // Closed: the radio's again, also with the key that closed it still down.
+        assert!(!app.feed(false, true, false, 63_000) && !app.feed(false, false, false, 63_100), "aiming is no scanner");
+    }
+
+    #[test]
+    fn the_phone_or_nothing_is_no_scanner() {
+        let mut app = Scanner::new();
+        assert!(!app.feed(false, false, false, 1000) && !app.feed(true, false, false, 1100), "the game opens no phone: aiming");
+        // A click: the phone is out, then away.
+        assert!(!app.feed(true, true, false, 2000) && !app.feed(false, false, true, 2300) && !app.feed(false, true, false, 5000));
+        assert!(!app.feed(false, true, false, 5000 + COMES_MS) && !app.feed(false, false, false, 9000));
+        // The app opened on the phone itself.
+        assert!(!app.feed(false, false, true, 10_000) && app.feed(false, false, false, 10_100));
+        // The key let go too early, and nothing came.
+        let mut app = Scanner::new();
+        assert!(!app.feed(true, true, false, 1000) && !app.feed(false, true, false, 1100));
+        assert!(!app.feed(false, false, false, 1000 + COMES_MS));
     }
 
     #[test]
