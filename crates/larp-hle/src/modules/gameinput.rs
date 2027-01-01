@@ -36,6 +36,7 @@ pub mod enginepad;
 mod feedback;
 mod haptics;
 pub(crate) mod launcher;
+pub(crate) mod maphover;
 pub(crate) mod menumouse;
 pub(crate) use menumouse::back_taken as menu_back_taken;
 pub mod mnk;

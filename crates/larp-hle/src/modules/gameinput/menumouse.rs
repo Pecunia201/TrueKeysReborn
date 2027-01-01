@@ -25,6 +25,8 @@ use super::{
     A, B, DOWN, LEFT, LEFT_SHOULDER, LEFT_STICK, MENU, PadState, RIGHT, RIGHT_SHOULDER, RIGHT_STICK, UP, VIEW, X, Y,
 };
 
+use super::maphover::{Changed, Does, MapHover, Spot};
+
 /// What the mouse is for now.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum UiMode {
@@ -91,6 +93,9 @@ static HOVER_TAKEN: AtomicU64 = AtomicU64::new(0);
 static MAP_CURSOR_ACTIVE: AtomicBool = AtomicBool::new(false);
 static ZOOM_WHEEL: AtomicI32 = AtomicI32::new(0);
 static DRAG: Mutex<Option<DragStep>> = Mutex::new(None);
+/// Where the hover looks in place of the cursor: the icon that is being opened, as the mouse goes on to its list.
+/// And the hover's number when it was sent there.
+static HOVER_PLACE: Mutex<Option<([f32; 2], u64)>> = Mutex::new(None);
 /// A click on the map: its place, and until when the map's cursor stays there.
 static MAP_PIN: Mutex<Option<([f32; 2], Instant)>> = Mutex::new(None);
 
@@ -142,7 +147,25 @@ pub fn take_drag() -> Option<DragStep> {
     lock(&DRAG).take()
 }
 
+/// Where the hover looks, if not at the cursor.
+pub fn hover_place() -> Option<[f32; 2]> {
+    lock(&HOVER_PLACE).map(|(at, _)| at)
+}
+
+/// The menus' frame has had the hover look at the place it was sent to.
+fn hover_place_taken() -> bool {
+    lock(&HOVER_PLACE).is_some_and(|(_, seq)| HOVER_TAKEN.load(Ordering::Acquire) >= seq)
+}
+
+/// The hover looks there, or at the cursor again.
+fn set_hover_place(at: Option<[f32; 2]>) {
+    let mut place = lock(&HOVER_PLACE);
+    let seq = HOVER_SEQ.fetch_add(1, Ordering::AcqRel) + 1;
+    *place = at.map(|at| (at, seq));
+}
+
 fn clear_map_inputs() {
+    *lock(&HOVER_PLACE) = None;
     ZOOM_WHEEL.store(0, Ordering::Relaxed);
     *lock(&DRAG) = None;
     *lock(&MAP_PIN) = None;
@@ -164,6 +187,7 @@ pub(crate) fn on_pad_activity() {
     let mut ui = lock(&UI);
     let mode = ui.mode;
     *ui = Ui { mode, ..Default::default() };
+    *lock(&HOVER_PLACE) = None;
     *lock(&DRAG) = None;
     *lock(&MAP_PIN) = None;
 }
@@ -209,6 +233,28 @@ impl Held {
     }
 }
 
+/// Presses to close lists so far, the last, and the lists that showed at that one.
+type Backs = (u32, Instant, u64);
+
+/// A section of the map the mouse rested on: its icon and where that is, since when it
+/// has been given the focus, and the presses to close the one before it.
+#[derive(Clone, Copy, Debug)]
+struct ToOpen {
+    icon: usize,
+    asked: Instant,
+    since: Instant,
+    backs: Option<Backs>,
+}
+
+/// The title sees the focus an icon was given this long after the hover was sent there, a frame.
+const FOCUS_TAKES: Duration = Duration::from_millis(25);
+/// The stand-in is kept awake while the cursor is this near to the map's sections, so that they open without a wait.
+const NEAR_SECTIONS: f32 = 0.3;
+/// Left has closed the only list of a section by now: one that is still open was not the only one.
+const ONE_BACK: Duration = Duration::from_millis(160);
+/// A section not open this long after it was asked for is given up.
+const OPEN_WAIT: Duration = Duration::from_millis(3000);
+
 #[derive(Debug, Default)]
 struct Ui {
     mode: UiMode,
@@ -245,7 +291,13 @@ struct Ui {
     map_row_at: [f32; 2],
     /// The presses to close the open list so far for that click, the last, and the
     /// lists that showed at that one.
-    map_backs: Option<(u32, Instant, u64)>,
+    map_backs: Option<Backs>,
+    /// The section the mouse rests on, on its way to open; and the presses so far
+    /// to close the list the mouse left.
+    hover: MapHover,
+    changed: Changed,
+    to_open: Option<ToOpen>,
+    leaving: Option<Backs>,
     /// The button of the prompt clicked, until it is pressed; and the one
     /// held down with the mouse since.
     prompt_click: Option<u32>,
@@ -256,6 +308,8 @@ struct Ui {
     /// woken before a click.
     pad_sent_at: Option<Instant>,
     waking_since: Option<Instant>,
+    /// When it was last woken ahead of any click.
+    kept_awake: Option<Instant>,
 }
 
 /// A slider on its way to the value under the mouse, a press of left or right for each step:
@@ -379,11 +433,16 @@ static UI: Mutex<Ui> = Mutex::new(Ui {
     map_row_click: false,
     map_row_at: [0.5; 2],
     map_backs: None,
+    hover: MapHover::NEW,
+    changed: Changed::NEW,
+    to_open: None,
+    leaving: None,
     prompt_click: None,
     prompt_held: None,
     slider: None,
     pad_sent_at: None,
     waking_since: None,
+    kept_awake: None,
 });
 
 /// Move a menu's focus by `steps` d-pad presses (positive: up), replacing
@@ -780,6 +839,80 @@ pub(crate) fn back_taken() -> bool {
 /// Seen pressed again within this long, the way back was never let go.
 const BACK_HELD: Duration = Duration::from_millis(120);
 
+/// Opens the section of the map the mouse rests on, and closes it once the mouse has left its list.
+fn map_hover(ui: &mut Ui, waking: bool, now: Instant) {
+    let busy = ui.lmb.down
+        || ui.mmb.down
+        || ui.rmb
+        || ui.map_press_check.is_some()
+        || ui.map_row_click
+        || ui.prompt_click.is_some()
+        || ui.prompt_held.is_some()
+        || ui.tab_steps != 0
+        || ui.tab_now.is_some()
+        || ui.page.is_some();
+    if busy && ui.to_open.take().is_some() {
+        set_hover_place(None);
+    }
+    let cursor = cursor_norm();
+    // Nothing until the menus' frame has looked at where the mouse is.
+    let Some((spot, open, rows)) = crate::mouselook::map_spot(cursor).filter(|_| map_cursor_active()) else { return };
+    let spot = ui.changed.step(spot, open, rows, cursor);
+    let shown = crate::mouselook::lists_shown();
+    let does = ui.hover.step(spot, open, busy, now);
+    if does == Does::Close {
+        // B takes off all of the lists at once, left only the last. Only while one has the focus: else B closes the map.
+        match ui.leaving {
+            // First the stand-in is woken, if it has to be.
+            None => ui.leaving = Some((0, now, 0)),
+            Some((n, at, _)) if !waking && open && (n == 0 || n < MAX_BACKS && now.duration_since(at) >= BACK_WAIT) => {
+                tracing::debug!(n, "menu mouse: the mouse left the map's list, it closes");
+                ui.leaving = Some((n + 1, now, shown));
+                ui.pulse(B);
+            }
+            Some(_) => {}
+        }
+        return;
+    }
+    ui.leaving = None;
+    if does == Does::Open
+        && let Spot::Icon(icon) = spot
+    {
+        ui.to_open = Some(ToOpen { icon, asked: now, since: now, backs: ui.to_open.and_then(|o| o.backs) });
+        set_hover_place(Some(cursor));
+    }
+    let Some(mut to) = ui.to_open else { return };
+    if now.duration_since(to.asked) >= OPEN_WAIT {
+        ui.to_open = None;
+        set_hover_place(None);
+        return;
+    }
+    if open && to.backs.is_some_and(|(n, at, _)| now.duration_since(at) < if n == 1 { ONE_BACK } else { BACK_WAIT }) {
+        // The list just closed is still leaving.
+    } else if open {
+        let n = to.backs.map_or(0, |b| b.0);
+        if !waking && n < MAX_BACKS {
+            to.backs = Some((n + 1, now, shown));
+            // Left is the quicker, with the list beside the icons. Of more than one it closes the last: B, all.
+            ui.pulse(if n == 0 { LEFT } else { B });
+        }
+    } else if to.backs.take().is_some() {
+        // The icons are back: this one gets the focus.
+        to.since = now;
+        set_hover_place(hover_place());
+    } else if !waking && now.duration_since(to.since) >= FOCUS_TAKES && hover_place_taken() && crate::mouselook::frame_over() {
+        tracing::debug!(icon = to.icon, "menu mouse: opens the map's section the mouse is on");
+        ui.hover.asks(to.icon);
+        ui.to_open = None;
+        set_hover_place(None);
+        // The press that closed the one before may still be held.
+        ui.pulses.retain(|(b, _)| *b != LEFT && *b != B);
+        ui.pulse(RIGHT);
+        return;
+    }
+    ui.to_open = Some(to);
+}
+
 /// The pad the mouse makes on the menus now; `buttons` the mouse buttons
 /// held now (bits by virtual key, as `GetAsyncKeyState` has them), so a
 /// release the window missed lets go.
@@ -802,7 +935,7 @@ pub(super) fn pad(mode: UiMode, buttons_held: u32) -> PadState {
     let asleep = ui.pad_sent_at.is_none_or(|t| now.duration_since(t) > PAD_QUIET);
     // Only for a button that goes out as the pad's.
     let on_pad = |button: u32| crate::native::menu_keys() & button == 0;
-    let clicked = ui.a_after_steps && on_pad(A) || ui.map_row_click && on_pad(RIGHT) || ui.prompt_click.is_some_and(on_pad);
+    let clicked = ui.a_after_steps && on_pad(A) || ui.map_row_click && on_pad(RIGHT) || ui.to_open.is_some() && on_pad(RIGHT) || ui.leaving.is_some() && on_pad(B) || ui.prompt_click.is_some_and(on_pad);
     if clicked && asleep && ui.waking_since.is_none() {
         ui.waking_since = Some(now);
     }
@@ -810,8 +943,14 @@ pub(super) fn pad(mode: UiMode, buttons_held: u32) -> PadState {
     if !clicked || !waking {
         ui.waking_since = None;
     }
-    if waking {
+    let near = mode == UiMode::Map && map_cursor_active() && cursor_norm()[0] < NEAR_SECTIONS && on_pad(RIGHT);
+    if near && asleep && !clicked {
+        ui.kept_awake = Some(now);
+    }
+    if waking || near && ui.kept_awake.is_some_and(|t| now.duration_since(t) < PAD_WAKE) {
         buttons |= WAKE;
+    }
+    if waking {
     } else if let Some(button) = ui.prompt_click.take() {
         ui.pulse(button);
         ui.prompt_held = (buttons_held & 0b10 != 0).then_some(button);
@@ -948,11 +1087,17 @@ pub(super) fn pad(mode: UiMode, buttons_held: u32) -> PadState {
         if opens || crate::mouselook::map_followed() {
             ui.map_row_click = false;
             tracing::debug!(opens, "menu mouse: a click on a row of the map's lists");
+            if let Some((Spot::Icon(icon), ..)) = crate::mouselook::map_spot(cursor_norm()) {
+                ui.hover.asks(icon);
+            }
             ui.pulse(if opens { RIGHT } else { A });
         } else if !crate::mouselook::same_row(ui.map_row_at, cursor_norm()) {
             // Gone from the row before the map got to its place: the press would be for another.
             ui.map_row_click = false;
         }
+    }
+    if mode == UiMode::Map {
+        map_hover(&mut ui, waking, now);
     }
     if let Some((_, since)) = ui.tab_now
         && now.duration_since(since) >= WHEEL_PULSE

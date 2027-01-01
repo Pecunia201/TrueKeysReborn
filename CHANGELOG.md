@@ -2,6 +2,15 @@
 
 Each version's section is the text of its release page.
 
+## 2.0.11
+
+- **On the map, point at an icon on the left and its list opens**, no click needed. Move to another icon and that one opens
+  instead. Move the mouse off the list and it closes, along with any list inside it. Clicking, the arrow keys and right click
+  still work.
+
+To update, close the game and replace `native_input.dll`; your keys stay. New to CNF? The
+[README](https://github.com/Pecunia201/EasyKeys#cnf-20) has the steps.
+
 ## 2.0.10
 
 - **The phone's photo app no longer skips a post:** one move of the mouse is one post. Keep moving and it scrolls on.

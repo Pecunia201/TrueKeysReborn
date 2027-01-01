@@ -1533,6 +1533,7 @@ thread_local! {
 }
 
 use crate::modules::gameinput::menumouse::{self as mm, UiMode};
+use crate::modules::gameinput::maphover::Spot;
 
 /// What the mouse is for now: the map, a menu, or the world (also with F10
 /// open, or without the hooks).
@@ -3356,6 +3357,117 @@ fn section_at(cursor: [f32; 2]) -> Option<bool> {
     }
 }
 
+/// The map's sections as the menus' frame saw them, in parts of the screen.
+#[derive(Clone, Copy, Debug)]
+struct Sections {
+    /// The one under the cursor.
+    icon: Option<usize>,
+    /// The list of one is open, and where its rows are: left, right, bottom.
+    open: bool,
+    rows: Option<[f32; 3]>,
+    /// The top and bottom of the column of icons.
+    icons: [f32; 2],
+}
+
+/// The map's sections, `None` while they do not show. On the menus' own thread.
+fn sections_at(cursor: [f32; 2]) -> Option<Sections> {
+    let (base, root) = (BASE.load(Ordering::Acquire), MENU_ROOT.load(Ordering::Relaxed));
+    if base == 0 || root == 0 || ui_mode() != UiMode::Map {
+        return None;
+    }
+    let sections = SECTIONS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let l = sections.0;
+    // SAFETY: sane widgets; the parent at +0x70.
+    unsafe {
+        if !widget_sane(base, l) || !shown_on_screen(base, ((l + 0x70) as *const u64).read_unaligned()) {
+            return None;
+        }
+        let (px, py) = ui_point(base, root, cursor)?;
+        let [x, y, w, h] = widget_bounds(base, root)?;
+        let open = !widget_visible(l);
+        let mut rows = Vec::new();
+        any_rows(base, root, l, 0, &mut rows);
+        let parts: Vec<_> = rows.iter().map(|b| [(b[0] - x) / w, (b[1] - y) / h, b[2] / w, b[3] / h]).collect();
+        let (top, bottom) = sections.1.iter().fold((f32::MAX, f32::MIN), |(a, b), r| (a.min(r[1]), b.max(r[1] + r[3])));
+        Some(Sections {
+            icon: sections.1.iter().position(|&b| rect_area_at(b, px, py).is_some()),
+            open,
+            rows: rows_area(&parts),
+            icons: [(top - y) / h, (bottom - y) / h],
+        })
+    }
+}
+
+/// Every row that shows under `w` but for those of `icons`, also one alone under its header.
+unsafe fn any_rows(base: usize, w: u64, icons: u64, depth: u32, out: &mut Vec<[f32; 4]>) {
+    // SAFETY: sane widgets only.
+    unsafe {
+        if depth > 16 || out.len() > 128 || w == icons || !widget_sane(base, w) || !widget_visible(w) {
+            return;
+        }
+        if (w as *const u64).read_unaligned() == base as u64 + TAB_BAR_VTABLE {
+            return;
+        }
+        for c in widget_kids(base, w) {
+            if widget_shown(c)
+                && has_row_highlight(base, c)
+                && let Some(b) = widget_bounds(base, c)
+            {
+                out.push(b);
+            }
+            any_rows(base, c, icons, depth + 1, out);
+        }
+    }
+}
+
+/// The left, right and bottom of the list at the screen's left, from its rows as parts of the screen.
+fn rows_area(rows: &[[f32; 4]]) -> Option<[f32; 3]> {
+    rows.iter()
+        // Rows: at the left, wide and low. Others are what holds them.
+        .filter(|r| (0.0..0.25).contains(&r[0]) && r[2] > 0.05 && r[2] < 0.5 && r[3] > 0.005 && r[3] < 0.12)
+        .map(|r| [r[0], r[0] + r[2], r[1] + r[3]])
+        .reduce(|a, b| [a[0].min(b[0]), a[1].max(b[1]), a[2].max(b[2])])
+}
+
+/// Where the cursor is beside the map's sections, whether the list of one is open, and where
+/// its rows are (left, right, bottom). `None`
+/// until the menus' frame has looked at this place.
+pub(crate) fn map_spot(cursor: [f32; 2]) -> Option<(Spot, bool, Option<[f32; 3]>)> {
+    let bar = on_tab_bar(cursor[1]);
+    looked(|l| {
+        let s = l.sections.filter(|_| l.cursor == cursor)?;
+        Some((spot_at(&s, bar, cursor), s.open, s.rows))
+    })?
+}
+
+fn spot_at(s: &Sections, bar: bool, [x, y]: [f32; 2]) -> Spot {
+    /// This much past the last row or icon is still on it.
+    const MARGIN: f32 = 0.02;
+    /// An open list with no rows to go by.
+    const USUAL: [f32; 3] = [0.05, 0.25, 0.5];
+    if let (false, Some(icon)) = (bar, s.icon) {
+        return Spot::Icon(icon);
+    }
+    let [left, right, bottom] = s.rows.unwrap_or(USUAL);
+    let beside_icons = (s.icons[0] - MARGIN..=s.icons[1] + MARGIN).contains(&y);
+    if bar || s.open && x < left && beside_icons {
+        Spot::Beside
+    } else if !s.open || x < left || x > right {
+        Spot::Away
+    } else if y <= bottom + MARGIN {
+        Spot::List
+    } else if beside_icons {
+        Spot::Way
+    } else {
+        Spot::Away
+    }
+}
+
+/// The menus' frame is over, with the focus its hover set.
+pub(crate) fn frame_over() -> bool {
+    !FRAME_BUSY.load(Ordering::Acquire)
+}
+
 /// The lists shown on the map now, as one number; 0 with none.
 pub(crate) fn lists_shown() -> u64 {
     looked(|l| l.lists.iter().fold(0, |v, &(l, _)| v ^ l)).unwrap_or(0)
@@ -3406,6 +3518,8 @@ struct Look {
     /// For the cursor: `section_waits`, and the steps to the tab under it with the
     /// bar and tab that can be picked there.
     section: Option<bool>,
+    /// The map's sections, while they show.
+    sections: Option<Sections>,
     tab: Option<(i32, Option<(u64, i32)>)>,
     /// The pause menu's four tabs: the one picked, and the one under the cursor.
     pages: Option<(i32, Option<i32>)>,
@@ -3421,7 +3535,7 @@ struct Look {
     slider: Option<Slider>,
 }
 
-static LOOK: std::sync::Mutex<Look> = std::sync::Mutex::new(Look { at: 0, cursor: [-1.0; 2], lists: Vec::new(), section: None, tab: None, pages: None, characters: false, close: None, bar: None, arrow: None, slider: None });
+static LOOK: std::sync::Mutex<Look> = std::sync::Mutex::new(Look { at: 0, cursor: [-1.0; 2], lists: Vec::new(), section: None, sections: None, tab: None, pages: None, characters: false, close: None, bar: None, arrow: None, slider: None });
 
 /// Takes the look, on the menus' own thread: at once when the cursor is elsewhere,
 /// else every 30 ms.
@@ -3429,13 +3543,13 @@ fn look() {
     let (now, cursor) = (now_ms(), mm::cursor_norm());
     {
         let last = LOOK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let every = if SLIDER_HELD.load(Ordering::Acquire) != 0 { 8 } else { 30 };
+        let every = if SLIDER_HELD.load(Ordering::Acquire) != 0 || mm::hover_place().is_some() { 8 } else { 30 };
         if last.cursor == cursor && now.saturating_sub(last.at) < every {
             return;
         }
     }
     let (base, root) = (BASE.load(Ordering::Acquire), MENU_ROOT.load(Ordering::Relaxed));
-    let mut new = Look { at: now, cursor, lists: Vec::new(), section: None, tab: None, pages: None, characters: false, close: None, bar: None, arrow: None, slider: None };
+    let mut new = Look { at: now, cursor, lists: Vec::new(), section: None, sections: None, tab: None, pages: None, characters: false, close: None, bar: None, arrow: None, slider: None };
     if base != 0 && root != 0 && ui_mode() != UiMode::None {
         // SAFETY: sane widgets only.
         unsafe {
@@ -3461,6 +3575,7 @@ fn look() {
                 held => slider_of(base, held, px),
             });
             new.section = section_at(cursor);
+            new.sections = sections_at(cursor);
             new.tab = tab_steps_at(cursor).map(|steps| (steps, ui_point(base, root, cursor).and_then(|(px, py)| tab_bar_at(base, root, 0, px, py))));
         }
     }
@@ -3730,7 +3845,7 @@ fn hover_now() {
     if rested {
         WHEEL_REST.store(false, Ordering::Release);
     }
-    let cursor = moved.unwrap_or_else(mm::cursor_norm);
+    let cursor = mm::hover_place().or(moved).unwrap_or_else(mm::cursor_norm);
     let Some((px, py)) = (unsafe { ui_point(base, root, cursor) }) else { return };
     // SAFETY: sane widgets only.
     let lists = unsafe { menu_lists(base, root) };
@@ -3949,6 +4064,26 @@ mod tests {
         assert!(on_open_panel(&[icons.clone(), open], 1, 0.1));
         assert!(!on_open_panel(&[icons.clone()], 1, 0.015));
         assert!(!on_open_panel(&[icons], 1, 0.1));
+    }
+
+    #[test]
+    fn the_mouse_is_on_an_icon_its_list_or_away_from_both() {
+        use super::{Sections, Spot, rows_area, spot_at};
+        // Two rows and one alone, what holds them, and something at the right of the screen.
+        let rows = rows_area(&[[0.05, 0.1, 0.2, 0.05], [0.05, 0.15, 0.2, 0.05], [0.05, 0.3, 0.2, 0.05], [0.0, 0.0, 1.0, 1.0], [0.8, 0.9, 0.15, 0.05]]);
+        assert!(rows.is_some_and(|[l, r, b]| (l - 0.05).abs() < 1e-6 && (r - 0.25).abs() < 1e-6 && (b - 0.35).abs() < 1e-6));
+        let s = Sections { icon: None, open: true, rows, icons: [0.1, 0.6] };
+        let at = |x, y| spot_at(&s, false, [x, y]);
+        assert_eq!(spot_at(&Sections { icon: Some(4), ..s }, false, [0.02, 0.3]), Spot::Icon(4));
+        assert_eq!(at(0.04, 0.3), Spot::Beside, "between the icons and the list");
+        assert_eq!(at(0.1, 0.2), Spot::List);
+        assert_eq!(at(0.1, 0.05), Spot::List, "its title");
+        assert_eq!(at(0.1, 0.5), Spot::Way, "from a low icon up to a short list");
+        for (x, y) in [(0.3, 0.2), (0.1, 0.8), (0.04, 0.8)] {
+            assert_eq!(at(x, y), Spot::Away, "{x} {y}");
+        }
+        assert_eq!(spot_at(&Sections { open: false, rows: None, ..s }, false, [0.04, 0.3]), Spot::Away);
+        assert_eq!(spot_at(&s, true, [0.1, 0.02]), Spot::Beside);
     }
 
     #[test]

@@ -229,7 +229,8 @@ In the phone's camera and photo mode the mouse turns the camera, the wheel zooms
 
 ### Menus
 
-Point with the mouse, left click selects, right click goes back, the wheel scrolls. `Q` / `E` change the tab.
+Point with the mouse, left click selects, right click goes back, the wheel scrolls. `Q` / `E` change the tab. On the map, put the
+mouse on an icon at the left to open its list; it closes once the mouse has left it.
 
 ## Minigames
 
