@@ -39,22 +39,25 @@ To update, replace the file; your keys stay. To take it out, delete it.
 CNF has no `mods` folder of its own, so it needs a second small file that loads the mod.
 
 1. Close the game.
-2. Open the `CNF` folder in the zip and copy everything in it, `avrt.dll` and the `mods` folder, into CNF's `bin` folder. That is
-   the one with `cnf.exe` in it.
+2. Open the `CNF` folder in the zip and copy everything in it, `wevtapi.dll` and the `mods` folder, into CNF's `bin` folder. That
+   is the one with `cnf.exe` in it.
 3. Start the game with `launch.cmd` as usual.
 
 It should look like this:
 
 ```text
 bin\cnf.exe
-bin\avrt.dll
+bin\wevtapi.dll
 bin\mods\native_input.dll
 ```
 
 The mod's menu is on **F2**. CNF's own are on F10 and F11, and the mouse works there too. None of CNF's files is changed.
 
-To take it out, delete `avrt.dll` and `mods\native_input.dll`. If the mod doesn't start, `bin\EasyKeys-cnf.log`
+To take it out, delete `wevtapi.dll` and `mods\native_input.dll`, both in CNF's `bin` folder. If the mod doesn't start, `bin\EasyKeys-cnf.log`
 (`TrueKeysReborn-cnf.log` in 2.0.8 and older) says why.
+
+**Had 2.0.11 or older?** Our file was called `avrt.dll` then. Delete it, or put back the `avrt.dll` of another mod if ours replaced
+it. The two no longer share a name.
 
 Made for CNF's build `ee424ca0e9`, which is in the name of its folder. A newer one may need an update of the mod.
 

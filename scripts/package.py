@@ -98,7 +98,8 @@ def main():
         z.write(args.target_dir / "native_input.dll", "mods/native_input.dll")
         # CNF has no mods folder of its own: all it needs, in one folder to copy into its bin.
         z.write(args.target_dir / "native_input.dll", "CNF/mods/native_input.dll")
-        z.write(args.target_dir / "avrt.dll", "CNF/avrt.dll")
+        # Under its other name (see the starter): mods for CNF often are an avrt.dll themselves.
+        z.write(args.target_dir / "avrt.dll", "CNF/wevtapi.dll")
         for name in ["README.md", "CHANGELOG.md", "LICENSE", "docs/native-input-defaults.md", "docs/native-bindings.example.ini", "docs/native-input.example.ini"]:
             z.write(ROOT / name, name)
         for name, file in texts:

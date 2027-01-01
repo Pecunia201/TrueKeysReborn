@@ -1,7 +1,8 @@
-//! `avrt.dll` beside `cnf.exe`: loads `mods\native_input.dll` under CNF, which has no mods folder.
+//! `wevtapi.dll` or `avrt.dll` beside `cnf.exe`: loads `mods\native_input.dll` under CNF, which has no mods folder.
 //!
-//! CNF uses one function of Windows' `avrt.dll`, so this file is loaded first when it lies beside the program; every
-//! call goes on to Windows' own. What happens, in order:
+//! CNF starts with Windows' files of both names, so this one is loaded in place of either when it lies beside the
+//! program. It has the functions of both, and every call goes on to Windows' own. The download has it as `wevtapi.dll`
+//! (`avrt.dll` up to 2.0.11), as other mods for CNF are an `avrt.dll` too. What happens, in order:
 //! 1. [`DllMain`]: CNF's `VirtualProtect` import is ours, which only looks whether the title is mapped yet.
 //! 2. CNF maps the title at its own address, and makes its code runnable: a jump goes on the title's entry point.
 //! 3. CNF has set everything up and starts the title: at the jump the entry point is put back, the mod is loaded (it
@@ -39,39 +40,47 @@ const JUMP: usize = 14;
 
 // Windows' own functions.
 
-fn windows_own(name: &std::ffi::CStr) -> usize {
-    static OWN: OnceLock<usize> = OnceLock::new();
-    let module = *OWN.get_or_init(|| {
-        let mut path = vec![0u16; 512];
-        // SAFETY: room for that many characters; the path is zero-terminated below.
-        unsafe {
-            let n = GetSystemDirectoryW(path.as_mut_ptr(), 400) as usize;
-            if n == 0 || n >= 400 {
-                return 0;
+static AVRT: Own = Own("avrt.dll", OnceLock::new());
+static WEVTAPI: Own = Own("wevtapi.dll", OnceLock::new());
+
+/// A file in Windows' own folder, loaded when first asked for.
+struct Own(&'static str, OnceLock<usize>);
+
+impl Own {
+    fn function(&self, name: &std::ffi::CStr) -> usize {
+        let module = *self.1.get_or_init(|| {
+            let mut path = vec![0u16; 512];
+            // SAFETY: room for that many characters; the path is zero-terminated below.
+            unsafe {
+                let n = GetSystemDirectoryW(path.as_mut_ptr(), 400) as usize;
+                if n == 0 || n >= 400 {
+                    return 0;
+                }
+                path.truncate(n);
+                path.push(u16::from(b'\\'));
+                path.extend(self.0.encode_utf16().chain(Some(0)));
+                LoadLibraryW(path.as_ptr()) as usize
             }
-            path.truncate(n);
-            path.extend("\\avrt.dll\0".encode_utf16());
-            LoadLibraryW(path.as_ptr()) as usize
+        });
+        if module == 0 {
+            return 0;
         }
-    });
-    if module == 0 {
-        return 0;
+        // SAFETY: a loaded module and a zero-terminated name.
+        unsafe { GetProcAddress(module as _, name.as_ptr().cast()) }.map_or(0, |f| f as usize)
     }
-    // SAFETY: a loaded module and a zero-terminated name.
-    unsafe { GetProcAddress(module as _, name.as_ptr().cast()) }.map_or(0, |f| f as usize)
 }
 
-/// Every function of `avrt.dll` takes at most six whole numbers or pointers.
-type Any = unsafe extern "system" fn(usize, usize, usize, usize, usize, usize) -> usize;
+/// Every function of both files takes at most ten whole numbers or pointers. One that takes fewer leaves the rest alone.
+type Any = unsafe extern "system" fn(usize, usize, usize, usize, usize, usize, usize, usize, usize, usize) -> usize;
 
 macro_rules! pass_on {
-    ($($name:ident)*) => { $(
+    ($own:ident: $($name:ident)*) => { $(
         #[unsafe(no_mangle)]
-        pub unsafe extern "system" fn $name(a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> usize {
+        pub unsafe extern "system" fn $name(a: usize, b: usize, c: usize, d: usize, e: usize, f: usize, g: usize, h: usize, i: usize, j: usize) -> usize {
             static TO: AtomicUsize = AtomicUsize::new(0);
             let mut to = TO.load(Ordering::Relaxed);
             if to == 0 {
-                to = windows_own(const { match std::ffi::CStr::from_bytes_with_nul(concat!(stringify!($name), "\0").as_bytes()) { Ok(name) => name, Err(_) => panic!() } });
+                to = $own.function(const { match std::ffi::CStr::from_bytes_with_nul(concat!(stringify!($name), "\0").as_bytes()) { Ok(name) => name, Err(_) => panic!() } });
                 TO.store(to, Ordering::Relaxed);
             }
             if to == 0 {
@@ -80,17 +89,28 @@ macro_rules! pass_on {
                 return 0;
             }
             // SAFETY: Windows' own function with the caller's arguments.
-            unsafe { std::mem::transmute::<usize, Any>(to)(a, b, c, d, e, f) }
+            unsafe { std::mem::transmute::<usize, Any>(to)(a, b, c, d, e, f, g, h, i, j) }
         }
     )* };
 }
-pass_on! {
+pass_on! { AVRT:
     AvCreateTaskIndex AvQuerySystemResponsiveness AvQueryTaskIndexValue AvRevertMmThreadCharacteristics
     AvRtCreateThreadOrderingGroup AvRtCreateThreadOrderingGroupExA AvRtCreateThreadOrderingGroupExW
     AvRtDeleteThreadOrderingGroup AvRtJoinThreadOrderingGroup AvRtLeaveThreadOrderingGroup AvRtWaitOnThreadOrderingGroup
     AvSetMmMaxThreadCharacteristicsA AvSetMmMaxThreadCharacteristicsW AvSetMmThreadCharacteristicsA
     AvSetMmThreadCharacteristicsW AvSetMmThreadPriority AvSetMultimediaMode AvTaskIndexYield AvTaskIndexYieldCancel
     AvThreadOpenTaskIndex
+}
+pass_on! { WEVTAPI:
+    EvtArchiveExportedLog EvtCancel EvtClearLog EvtClose EvtCreateBookmark EvtCreateRenderContext EvtExportLog
+    EvtFormatMessage EvtGetChannelConfigProperty EvtGetEventInfo EvtGetEventMetadataProperty EvtGetExtendedStatus
+    EvtGetLogInfo EvtGetObjectArrayProperty EvtGetObjectArraySize EvtGetPublisherMetadataProperty EvtGetQueryInfo
+    EvtIntAssertConfig EvtIntCreateBinXMLFromCustomXML EvtIntCreateLocalLogfile EvtIntGetClassicLogDisplayName
+    EvtIntRenderResourceEventTemplate EvtIntReportAuthzEventAndSourceAsync EvtIntReportEventAndSourceAsync
+    EvtIntRetractConfig EvtIntSysprepCleanup EvtIntWriteXmlEventToLocalLogfile EvtNext EvtNextChannelPath
+    EvtNextEventMetadata EvtNextPublisherId EvtOpenChannelConfig EvtOpenChannelEnum EvtOpenEventMetadataEnum EvtOpenLog
+    EvtOpenPublisherEnum EvtOpenPublisherMetadata EvtOpenSession EvtQuery EvtRender EvtSaveChannelConfig EvtSeek
+    EvtSetChannelConfigProperty EvtSubscribe EvtUpdateBookmark
 }
 
 // The log: `EasyKeys-cnf.log` beside this file.

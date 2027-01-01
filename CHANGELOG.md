@@ -2,6 +2,14 @@
 
 Each version's section is the text of its release page.
 
+## 2.0.12
+
+- **CNF 2.0: EasyKeys no longer replaces another mod's `avrt.dll`.** Our file in CNF's `bin` folder is called `wevtapi.dll` now.
+
+To update, close the game and replace `native_input.dll`; your keys stay. In CNF, copy `wevtapi.dll` into `bin` too, and delete our
+old `avrt.dll` there. If it had replaced another mod's file of that name, put that one back. New to CNF? The
+[README](https://github.com/Pecunia201/EasyKeys#cnf-20) has the steps.
+
 ## 2.0.11
 
 - **On the map, point at an icon on the left and its list opens**, no click needed. Move to another icon and that one opens
