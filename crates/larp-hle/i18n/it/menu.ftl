@@ -7,7 +7,7 @@ language-name = Italiano
 title-menu = MOUSE E TASTIERA
 title-phone = TELEFONO TOUCH
 title-changes = MOUSE E TASTIERA: TASTI CAMBIATI
-title-warning = TRUEKEYSREBORN: IMPOSTAZIONI NON SUPPORTATE
+title-warning = EASYKEYS: IMPOSTAZIONI NON SUPPORTATE
 
 ## Tabs
 
@@ -436,7 +436,7 @@ change-wheel-keys-why = Q ed E scorrono a sinistra e a destra gli oggetti di uno
 
 ## The warning page: settings of the game that break the mod
 
-warning-head = NON SUPPORTATO DA TRUEKEYSREBORN
+warning-head = NON SUPPORTATO DA EASYKEYS
 warning-game = { $count ->
     [one] 1 impostazione del gioco non è quella predefinita e disturberà i comandi
    *[other] { $count } impostazioni del gioco non sono quelle predefinite e disturberanno i comandi

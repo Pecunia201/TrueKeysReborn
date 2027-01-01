@@ -15,7 +15,7 @@ Messages you leave out show in English. A line with a mistake in it is left out 
 - Change only what is after the `=`. The id before it stays.
 - Keep what is in braces, such as `{ $action }`, and put it where your language wants it.
 - Counts have a form for each plural your language has, as in `changes-title`: `[one]`, `[few]`, `[many]`, and `*[other]`, which is always there.
-- Names of keys (`Ctrl`, `Space`, `Esc`) stay as the keyboard picture in the menu has them. Names of files, TRUEKEYSREBORN and VODKA are not translated.
+- Names of keys (`Ctrl`, `Space`, `Esc`) stay as the keyboard picture in the menu has them. Names of files, EASYKEYS and VODKA are not translated.
 - When a line names a button, a tab or a setting of this menu, use the same words as that button, tab or setting has in your file.
 - The game's own settings (Interact, Aiming, Hold, Press, and the way to them) are to be as the game shows them in your language. If you have not seen them there, leave them in English.
 - The width is in the menu's own measure. Shorter is better than smaller: only the tabs, the category buttons and the choices get smaller letters when they do not fit; anything else is cut with "…".

@@ -15,12 +15,12 @@ Each version's section is the text of its release page.
   one instead of the up arrow. `Ctrl` and the arrow still work. Minigames that use the right button for something else keep `Ctrl`.
 
 To update, close the game and replace `native_input.dll`; your keys stay. New to CNF? The
-[README](https://github.com/Pecunia201/TrueKeysReborn#cnf-20) has the steps.
+[README](https://github.com/Pecunia201/EasyKeys#cnf-20) has the steps.
 
 ## 2.0.7
 
 **Works with CNF 2.0 now.** CNF has no `mods` folder, so the zip has a `CNF` folder for it: copy what is in it into CNF's `bin`
-folder. The [README](https://github.com/Pecunia201/TrueKeysReborn#cnf-20) has the steps. The mouse works in CNF's own menu too.
+folder. The [README](https://github.com/Pecunia201/EasyKeys#cnf-20) has the steps. The mouse works in CNF's own menu too.
 
 - **Cash machines work with the mouse**, as the phone does: moving it goes over the buttons, a left click or `Enter` selects
   beside `Space`, and the mouse wheel goes from one button to the next. Where an amount is chosen the wheel changes it. The
@@ -36,7 +36,7 @@ folder. The [README](https://github.com/Pecunia201/TrueKeysReborn#cnf-20) has th
 - **A left click starts the game** on the start screen, as its prompt shows.
 
 To update, close the game and replace `native_input.dll`; your keys stay. From 2.0.4 or older, see the
-[notes of 2.0.5](https://github.com/Pecunia201/TrueKeysReborn/releases/tag/v2.0.5) too: that one has the big changes.
+[notes of 2.0.5](https://github.com/Pecunia201/EasyKeys/releases/tag/v2.0.5) too: that one has the big changes.
 
 ## 2.0.6
 
@@ -51,7 +51,7 @@ Tequila's launcher shows this mod as "JF PC Native Controls", the project it is 
 the right one.
 
 To update, close the game and replace `native_input.dll`; your keys stay. From 2.0.4 or older, see the
-[notes of 2.0.5](https://github.com/Pecunia201/TrueKeysReborn/releases/tag/v2.0.5) too: that one has the big changes.
+[notes of 2.0.5](https://github.com/Pecunia201/EasyKeys/releases/tag/v2.0.5) too: that one has the big changes.
 
 ## 2.0.5
 
@@ -125,8 +125,8 @@ To update, close the game and replace `native_input.dll`; your keys stay.
 Nothing else changed: with another host you can stay on 2.0.1.
 
 To update, close the game and replace `native_input.dll`; your keys stay. From 2.0.0, see the
-[notes of 2.0.1](https://github.com/Pecunia201/TrueKeysReborn/releases/tag/v2.0.1). Coming
-from 1.0.5 or older? See the [notes of 2.0.0](https://github.com/Pecunia201/TrueKeysReborn/releases/tag/v2.0.0).
+[notes of 2.0.1](https://github.com/Pecunia201/EasyKeys/releases/tag/v2.0.1). Coming
+from 1.0.5 or older? See the [notes of 2.0.0](https://github.com/Pecunia201/EasyKeys/releases/tag/v2.0.0).
 
 ## 2.0.1
 
@@ -141,11 +141,11 @@ from 1.0.5 or older? See the [notes of 2.0.0](https://github.com/Pecunia201/True
 
 To update from 2.0.0, close the game, replace `native_input.dll` and delete `mods\native-input\native-bindings.ini`, which
 brings the new keys (any you changed there are then the default ones again). Coming from 1.0.5 or older? See the
-[notes of 2.0.0](https://github.com/Pecunia201/TrueKeysReborn/releases/tag/v2.0.0).
+[notes of 2.0.0](https://github.com/Pecunia201/EasyKeys/releases/tag/v2.0.0).
 
 ## 2.0.0
 
-**A new base.** TrueKeysReborn is now built on [JF PC Native Controls](https://git.gtahub.st/jfmmm/jf-pc-native-controls) 1.5.2
+**A new base.** EasyKeys is now built on [JF PC Native Controls](https://git.gtahub.st/jfmmm/jf-pc-native-controls) 1.5.2
 by **jfmmm**. Nearly everything in this version is their work. Thank you!
 
 New for you if you used 1.0.5:
@@ -169,6 +169,6 @@ What we added to it:
 **Uninstall**. Your old key changes don't carry over, as this version has a keys file of its own.
 
 **Your host needs a `mods` folder that it loads DLLs from.** For one without, and for Linux,
-[1.0.5](https://github.com/Pecunia201/TrueKeysReborn/releases/tag/v1.0.5) stays available.
+[1.0.5](https://github.com/Pecunia201/EasyKeys/releases/tag/v1.0.5) stays available.
 
-Played on Darner v2026.12.26.01. How to install: [README](https://github.com/Pecunia201/TrueKeysReborn#install).
+Played on Darner v2026.12.26.01. How to install: [README](https://github.com/Pecunia201/EasyKeys#install).

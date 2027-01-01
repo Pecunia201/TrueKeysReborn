@@ -7,7 +7,7 @@ language-name = 한국어
 title-menu = 키보드와 마우스
 title-phone = 휴대폰 터치
 title-changes = 키보드와 마우스: 변경된 키
-title-warning = TRUEKEYSREBORN: 지원되지 않는 게임 설정
+title-warning = EASYKEYS: 지원되지 않는 게임 설정
 
 ## Tabs
 
@@ -435,7 +435,7 @@ change-wheel-keys-why = Q와 E는 옆의 화살표처럼 슬롯의 아이템을 
 
 ## The warning page: settings of the game that break the mod
 
-warning-head = TRUEKEYSREBORN에서 지원되지 않음
+warning-head = EASYKEYS에서 지원되지 않음
 warning-game = { $count ->
    *[other] 게임 설정 { $count }개가 기본값이 아니어서 조작에 문제가 생깁니다
 }

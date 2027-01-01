@@ -1,4 +1,4 @@
-# TrueKeysReborn
+# EasyKeys
 
 Native keyboard and mouse controls for one console build of a game that PC hosts can run. One file for your host's
 `mods` folder, two for CNF.
@@ -9,6 +9,7 @@ Native keyboard and mouse controls for one console build of a game that PC hosts
 > **Built on [JF PC Native Controls](https://git.gtahub.st/jfmmm/jf-pc-native-controls) by jfmmm.** Since 2.0.0, nearly
 > everything here is their work, and it is excellent. We added the radio and character switch by mouse and another way to
 > use the phone. This is a separate project: please report problems with it here, not to them.
+> It was called TrueKeysReborn up to 2.0.8.
 > [Everyone else whose work is in it](#credits).
 
 - **Keys and mouse go to the game's own actions**, not to a pretend controller. The prompts show your keys.
@@ -23,10 +24,11 @@ Native keyboard and mouse controls for one console build of a game that PC hosts
 
 ## Install
 
-**Had TrueKeysReborn 1.0.5 or older?** Take it out first: close the game, open the old `truekeys.exe`, pick your host and
+**Had version 1.0.5 or older?** Take it out first: close the game, open the old `truekeys.exe`, pick your host and
 press **Uninstall**. By hand in Darner: delete `radio-mouse.dll` from the `mods` folder.
 
-1. Download `TrueKeysReborn-<version>.zip` from [Releases](https://github.com/Pecunia201/TrueKeysReborn/releases).
+1. Download the newest zip from [Releases](https://github.com/Pecunia201/EasyKeys/releases): `EasyKeys-<version>.zip`, or
+   `TrueKeysReborn-2.0.8.zip` while that is the newest.
 2. With the game closed, copy `native_input.dll` from the zip's `mods` folder into your host's `mods` folder (below). **CNF is
    different:** see [CNF 2.0](#cnf-20).
 3. Start the game as usual.
@@ -52,7 +54,8 @@ bin\mods\native_input.dll
 
 The mod's menu is on **F2**. CNF's own are on F10 and F11, and the mouse works there too. None of CNF's files is changed.
 
-To take it out, delete `avrt.dll` and `mods\native_input.dll`. If the mod doesn't start, `bin\TrueKeysReborn-cnf.log` says why.
+To take it out, delete `avrt.dll` and `mods\native_input.dll`. If the mod doesn't start, `bin\EasyKeys-cnf.log`
+(`TrueKeysReborn-cnf.log` in 2.0.8 and older) says why.
 
 Made for CNF's build `ee424ca0e9`, which is in the name of its folder. A newer one may need an update of the mod.
 
@@ -120,7 +123,7 @@ The `mods` folder is beside `victory-amd.exe`. Its Bogdy Menu is on F2 too, so g
 
 Apart from CNF, it works only with a host that loads DLLs from a `mods` folder. Switch the host's own keyboard and mouse mode off. If your
 host has no such folder, or you are on Linux, use
-[1.0.5](https://github.com/Pecunia201/TrueKeysReborn/releases/tag/v1.0.5).
+[1.0.5](https://github.com/Pecunia201/EasyKeys/releases/tag/v1.0.5).
 
 ### What has been tried
 

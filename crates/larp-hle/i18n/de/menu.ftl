@@ -7,7 +7,7 @@ language-name = Deutsch
 title-menu = MAUS UND TASTATUR
 title-phone = HANDY PER TOUCH
 title-changes = MAUS UND TASTATUR: NEUE TASTEN
-title-warning = TRUEKEYSREBORN: SPIELEINSTELLUNG NICHT UNTERSTÜTZT
+title-warning = EASYKEYS: SPIELEINSTELLUNG NICHT UNTERSTÜTZT
 
 ## Tabs
 
@@ -436,7 +436,7 @@ change-wheel-keys-why = Q und E gehen nach links und rechts durch die Gegenstän
 
 ## The warning page: settings of the game that break the mod
 
-warning-head = NICHT UNTERSTÜTZT VON TRUEKEYSREBORN
+warning-head = NICHT UNTERSTÜTZT VON EASYKEYS
 warning-game = { $count ->
     [one] 1 Spieleinstellung ist nicht auf Standard und stört die Steuerung
    *[other] { $count } Spieleinstellungen sind nicht auf Standard und stören die Steuerung

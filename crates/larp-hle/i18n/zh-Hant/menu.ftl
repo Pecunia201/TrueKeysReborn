@@ -7,7 +7,7 @@ language-name = 繁體中文
 title-menu = 鍵盤與滑鼠
 title-phone = 手機觸控
 title-changes = 鍵盤與滑鼠：按鍵變更
-title-warning = TRUEKEYSREBORN：不支援的遊戲設定
+title-warning = EASYKEYS：不支援的遊戲設定
 
 ## Tabs
 
@@ -435,7 +435,7 @@ change-wheel-keys-why = Q 和 E 像旁邊的箭頭一樣向左、向右切換欄
 
 ## The warning page: settings of the game that break the mod
 
-warning-head = TRUEKEYSREBORN 不支援
+warning-head = EASYKEYS 不支援
 warning-game = { $count ->
    *[other] 有 { $count } 項遊戲設定不是預設值，會導致操作異常
 }

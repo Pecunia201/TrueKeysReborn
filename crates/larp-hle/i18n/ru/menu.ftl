@@ -7,7 +7,7 @@ language-name = Русский
 title-menu = КЛАВИАТУРА И МЫШЬ
 title-phone = СЕНСОРНЫЙ ТЕЛЕФОН
 title-changes = КЛАВИАТУРА И МЫШЬ: НОВЫЕ КЛАВИШИ
-title-warning = TRUEKEYSREBORN: НЕСОВМЕСТИМЫЕ НАСТРОЙКИ ИГРЫ
+title-warning = EASYKEYS: НЕСОВМЕСТИМЫЕ НАСТРОЙКИ ИГРЫ
 
 ## Tabs
 
@@ -437,7 +437,7 @@ change-wheel-keys-why = Q и E листают предметы в ячейке �
 
 ## The warning page: settings of the game that break the mod
 
-warning-head = НЕ ПОДДЕРЖИВАЕТСЯ TRUEKEYSREBORN
+warning-head = НЕ ПОДДЕРЖИВАЕТСЯ EASYKEYS
 warning-game = { $count ->
     [one] { $count } настройка игры изменена и нарушит управление
     [few] { $count } настройки игры изменены и нарушат управление

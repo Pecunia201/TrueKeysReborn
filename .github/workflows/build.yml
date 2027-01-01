@@ -35,7 +35,7 @@ jobs:
           python scripts/package.py "${tag[@]}"
       - uses: actions/upload-artifact@v4
         with:
-          name: TrueKeysReborn
+          name: EasyKeys
           path: dist/
           if-no-files-found: error
 
@@ -49,11 +49,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: TrueKeysReborn
+          name: EasyKeys
           path: dist
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/TrueKeysReborn-*[0-9].zip
+            dist/EasyKeys-*[0-9].zip
             dist/SHA256SUMS.txt
           body_path: dist/release-notes.md

@@ -1,4 +1,4 @@
-//! TrueKeysReborn's own mouse on this base:
+//! EasyKeys' own mouse on this base:
 //! - The phone (`PhoneMouseMode = glide`): on the home screen the mouse goes from app to app, in the apps it is
 //!   an unseen pointer (`larp_hle`'s `phone`); or from item to item there too, if that finds nothing to go by
 //!   ([`hover`], [`pointer`]); where the items are not known it makes the phone's own steps ([`phone`]).

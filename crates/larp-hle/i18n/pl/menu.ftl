@@ -7,7 +7,7 @@ language-name = Polski
 title-menu = KLAWIATURA I MYSZ
 title-phone = TELEFON DOTYKOWY
 title-changes = KLAWIATURA I MYSZ: ZMIANY KLAWISZY
-title-warning = TRUEKEYSREBORN: NIEOBSŁUGIWANE USTAWIENIA GRY
+title-warning = EASYKEYS: NIEOBSŁUGIWANE USTAWIENIA GRY
 
 ## Tabs
 
@@ -437,7 +437,7 @@ change-wheel-keys-why = Q i E przechodzą w lewo i w prawo przez przedmioty w po
 
 ## The warning page: settings of the game that break the mod
 
-warning-head = NIEOBSŁUGIWANE PRZEZ TRUEKEYSREBORN
+warning-head = NIEOBSŁUGIWANE PRZEZ EASYKEYS
 warning-game = { $count ->
     [one] 1 ustawienie gry nie jest domyślne i zepsuje sterowanie
     [few] { $count } ustawienia gry nie są domyślne i zepsują sterowanie

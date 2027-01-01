@@ -26,13 +26,13 @@ const CONTROLS_COUNT: usize = 0xab7_7bd4;
 /// The title's functions the launchers' own mouse hooks too: the look, the map's update.
 const SHARED: [(usize, &str); 2] = [(0xe4_e3d0, "camera"), (0x232_2ea0, "map")];
 
-const TITLE: &str = "TrueKeysReborn: the game was not started";
+const TITLE: &str = "EasyKeys: the game was not started";
 
 /// What the player is told when the launcher's own mouse is on (issue #33): two of them do not share one mouse, and the
 /// launcher read its settings before the mod was loaded. The settings themselves are in the README.
-const MESSAGE: &str = "The launcher's own keyboard and mouse is on, and it can't run together with the TrueKeysReborn mod.\n\n\
-Turn it off first: the README.md of TrueKeysReborn says how, under \"Install\" (larp-more-better). Close the launcher before you change its settings.\n\n\
-To play without TrueKeysReborn, take native_input.dll out of the mods folder.";
+const MESSAGE: &str = "The launcher's own keyboard and mouse is on, and it can't run together with the EasyKeys mod.\n\n\
+Turn it off first: the README.md of EasyKeys says how, under \"Install\" (larp-more-better). Close the launcher before you change its settings.\n\n\
+To play without EasyKeys, take native_input.dll out of the mods folder.";
 
 static FOUND: AtomicBool = AtomicBool::new(false);
 /// The title was mapped by the launcher itself, not by Windows (CNF).

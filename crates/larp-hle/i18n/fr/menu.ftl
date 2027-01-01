@@ -8,7 +8,7 @@ language-name = Français
 title-menu = CLAVIER ET SOURIS
 title-phone = TÉLÉPHONE TACTILE
 title-changes = CLAVIER ET SOURIS : TOUCHES MODIFIÉES
-title-warning = TRUEKEYSREBORN : RÉGLAGES DU JEU INCOMPATIBLES
+title-warning = EASYKEYS : RÉGLAGES DU JEU INCOMPATIBLES
 
 ## Tabs
 
@@ -465,7 +465,7 @@ change-wheel-keys-why = Q et E parcourent les objets d'une case vers la gauche e
 
 ## The warning page: settings of the game that break the mod
 
-warning-head = INCOMPATIBLE AVEC TRUEKEYSREBORN
+warning-head = INCOMPATIBLE AVEC EASYKEYS
 warning-game = { $count ->
     [one] 1 réglage du jeu n’est pas à sa valeur par défaut et empêchera les commandes de bien marcher
    *[other] { $count } réglages du jeu ne sont pas à leur valeur par défaut et empêcheront les commandes de bien marcher

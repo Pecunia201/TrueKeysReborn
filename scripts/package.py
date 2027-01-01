@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Packs the built mod for a release, into dist/:
 
-  TrueKeysReborn-<version>.zip          what a player installs
-  TrueKeysReborn-<version>-symbols.zip  the PDB, to read crash reports with
+  EasyKeys-<version>.zip          what a player installs
+  EasyKeys-<version>-symbols.zip  the PDB, to read crash reports with
   SHA256SUMS.txt
-  release-notes.md                             the version's section of CHANGELOG.md
+  release-notes.md                the version's section of CHANGELOG.md
 
 usage: package.py [--target-dir target/release] [--tag v1.2.3]
 With --tag, the tag must be the version in apps/native-mod/Cargo.toml.
@@ -21,7 +21,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-NAME = "TrueKeysReborn"
+NAME = "EasyKeys"
 TARGET = "x86_64-pc-windows-msvc"
 LICENSE_FILE = re.compile(r"(licen[sc]e|copying|copyright|notice|unlicense)", re.I)
 # Sources in the tree that are not crates of their own.

@@ -19,8 +19,8 @@ title-menu = NATIVE INPUT
 title-phone = PHONE TOUCH
 # At the top of the page that asks about default keys an update changed. Capitals. Max width: 670 at size 30.
 title-changes = NATIVE INPUT: KEY CHANGES
-# At the top of the warning page. "TRUEKEYSREBORN" is the mod's name. Capitals. Max width: 670 at size 30.
-title-warning = TRUEKEYSREBORN: UNSUPPORTED GAME SETTINGS
+# At the top of the warning page. "EASYKEYS" is the mod's name. Capitals. Max width: 670 at size 30.
+title-warning = EASYKEYS: UNSUPPORTED GAME SETTINGS
 
 ## Tabs. Capitals, all five on one line. Max width: 115 each at size 21, the last one 50.
 
@@ -656,7 +656,7 @@ change-wheel-keys-why = Q and E go left and right through the items in a slot, l
 ## The warning page: settings of the game that break the mod
 
 # In a red band. Capitals. Max width: 740 at size 34.
-warning-head = NOT SUPPORTED BY TRUEKEYSREBORN
+warning-head = NOT SUPPORTED BY EASYKEYS
 # Under it. Max width: 740 at size 18. $count: how many settings.
 warning-game = { $count ->
     [one] 1 game setting is off its default and will break the controls

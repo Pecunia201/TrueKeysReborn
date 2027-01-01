@@ -7,7 +7,7 @@ language-name = Português (Brasil)
 title-menu = TECLADO E MOUSE
 title-phone = CELULAR POR TOQUE
 title-changes = TECLADO E MOUSE: TECLAS ALTERADAS
-title-warning = TRUEKEYSREBORN: AJUSTES DO JOGO INCOMPATÍVEIS
+title-warning = EASYKEYS: AJUSTES DO JOGO INCOMPATÍVEIS
 
 ## Tabs
 
@@ -436,7 +436,7 @@ change-wheel-keys-why = Q e E vão para a esquerda e a direita pelos itens de um
 
 ## The warning page: settings of the game that break the mod
 
-warning-head = INCOMPATÍVEL COM TRUEKEYSREBORN
+warning-head = INCOMPATÍVEL COM EASYKEYS
 warning-game = { $count ->
     [one] 1 ajuste do jogo está fora do padrão e vai atrapalhar os controles
    *[other] { $count } ajustes do jogo estão fora do padrão e vão atrapalhar os controles

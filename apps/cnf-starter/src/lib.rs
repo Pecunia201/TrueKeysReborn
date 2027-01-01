@@ -93,13 +93,13 @@ pass_on! {
     AvThreadOpenTaskIndex
 }
 
-// The log: `TrueKeysReborn-cnf.log` beside this file.
+// The log: `EasyKeys-cnf.log` beside this file.
 
 static FOLDER: OnceLock<PathBuf> = OnceLock::new();
 
 fn say(text: &str) {
     static FILE: OnceLock<Option<std::sync::Mutex<std::fs::File>>> = OnceLock::new();
-    let file = FILE.get_or_init(|| Some(std::sync::Mutex::new(std::fs::File::create(FOLDER.get()?.join("TrueKeysReborn-cnf.log")).ok()?)));
+    let file = FILE.get_or_init(|| Some(std::sync::Mutex::new(std::fs::File::create(FOLDER.get()?.join("EasyKeys-cnf.log")).ok()?)));
     if let Some(mut file) = file.as_ref().and_then(|f| f.lock().ok()) {
         let _ = write!(file, "{text}\r\n");
     }
@@ -213,7 +213,7 @@ extern "system" fn load() {
             if LoadLibraryW(wide.as_ptr()).is_null() {
                 say(&format!("mods\\native_input.dll can't be loaded: error {}.", GetLastError()));
             } else {
-                say("TrueKeysReborn is loaded.");
+                say("EasyKeys is loaded.");
             }
         }
     });
@@ -290,7 +290,7 @@ extern "system" fn DllMain(module: *mut c_void, reason: u32, _: *mut c_void) -> 
             let cnf = file_of(std::ptr::null_mut()).is_some_and(|f| f.file_name().is_some_and(|n| n.eq_ignore_ascii_case("cnf.exe")));
             let Some(folder) = file_of(module).and_then(|f| Some(f.parent()?.to_owned())).filter(|_| cnf && !off) else { return };
             let _ = FOLDER.set(folder);
-            say(concat!("TrueKeysReborn's starter for CNF, ", env!("CARGO_PKG_VERSION")));
+            say(concat!("EasyKeys' starter for CNF, ", env!("CARGO_PKG_VERSION")));
             // SAFETY: under the loader's lock, before the program's own code.
             if !unsafe { take_import() } {
                 say("CNF's VirtualProtect was not found: the mod stays off. This may be a newer CNF.");

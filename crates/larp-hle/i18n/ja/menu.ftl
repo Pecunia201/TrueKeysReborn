@@ -7,7 +7,7 @@ language-name = 日本語
 title-menu = キーボードとマウス
 title-phone = スマホのタッチ操作
 title-changes = キーボードとマウス：変更されたキー
-title-warning = TRUEKEYSREBORN：非対応のゲーム設定
+title-warning = EASYKEYS：非対応のゲーム設定
 
 ## Tabs
 
@@ -435,7 +435,7 @@ change-wheel-keys-why = QとEで、横の矢印のとおりスロット内のア
 
 ## The warning page: settings of the game that break the mod
 
-warning-head = TRUEKEYSREBORN 非対応
+warning-head = EASYKEYS 非対応
 warning-game = { $count ->
    *[other] ゲームの設定{ $count }件が初期設定と異なり、操作に問題が起きます
 }
