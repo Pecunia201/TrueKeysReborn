@@ -2394,6 +2394,12 @@ fn is_stick(src: u32) -> bool {
     matches!(src, LEFT_X | LEFT_Y | RIGHT_X | RIGHT_Y)
 }
 
+/// A source of ours in a pad entry's place, from an earlier look at the mapping: no button that still wants a key.
+/// Given a stand-in as well, an action with a line of its own lost its stick (menu down: `S` did nothing, up has no line).
+fn is_ours(src: u32) -> bool {
+    (MOVE_X..0x3000).contains(&src)
+}
+
 /// Scope zoom shares the left stick with movement, but must not inherit the keyboard's WASD axis.
 fn keeps_zoom_stick(hash: u32) -> bool {
     static ZOOM: OnceLock<[u32; 3]> = OnceLock::new();
@@ -2423,7 +2429,19 @@ pub(crate) fn blocks_scope_zoom_pad_keys(hash: u32) -> bool {
 
 #[cfg(test)]
 mod zoom_stick_tests {
-    use super::{action_hash, blocks_scope_zoom_pad_keys, keeps_zoom_stick};
+    use super::{AXIS_BASE, LEFT_Y, MOVE_X, MOVE_Y, VALUE_BASE, WHEEL_Y, action_hash, blocks_scope_zoom_pad_keys, is_ours, keeps_zoom_stick, patch_seconds};
+
+    #[test]
+    fn a_stick_that_has_its_keys_is_left_alone_the_next_time() {
+        assert!([MOVE_X, MOVE_Y, WHEEL_Y, AXIS_BASE, VALUE_BASE].into_iter().all(is_ours));
+        // The pad's stick and its D-pad down, and a mouse button, still take keys.
+        assert!(![LEFT_Y, 0x3002, 0x1000].into_iter().any(is_ours));
+        extern "win64" fn none(_: usize, _: usize) -> usize {
+            panic!("a new set was asked for")
+        }
+        let down = action_hash("INPUT_FRONTEND_NAV_DOWN");
+        assert!(!patch_seconds(0, &[(MOVE_Y, super::NO_SOURCE, 0x6dfc_bb00)], &[], none, false, down, None, false, false, down));
+    }
 
     #[test]
     fn scope_zoom_keeps_its_stick_without_disabling_wasd_movement() {
@@ -2486,7 +2504,7 @@ fn patch_seconds(m: u64, entries: &[(u32, u32, u32)], table: &[Native], alloc: e
     let new_entries: Vec<(u32, u32, u32)> = entries
         .iter()
         .map(|&(src, second, mode)| {
-            if second != NO_SOURCE || (sticks_only && !is_stick(src)) {
+            if second != NO_SOURCE || (sticks_only && !is_stick(src)) || is_ours(src) {
                 return (src, second, mode);
             }
             // The button as it is on Default, whose keys the bindings name ([`crate::presets`]).

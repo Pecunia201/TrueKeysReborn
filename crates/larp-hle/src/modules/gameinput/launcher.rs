@@ -325,11 +325,18 @@ struct Held {
     ending: bool,
     /// The keys that were down as the launcher's menu closed, until each is let go.
     closed_with: Vec<u8>,
+    /// Held only for a key that is missing, and nothing says that the menu is open.
+    guessed: bool,
+    /// Escape ended the last hold. It may have left only a row of the menu.
+    escaped: bool,
+    /// The keys that were down as the game came to the front, until each is let go: the launcher never saw them go down.
+    brought: Vec<u8>,
+    was_front: bool,
 }
 
 /// Polls a key may be missing from the launcher's reading before it counts as held back.
 const LATE: u32 = 4;
-/// In Darner's native version the keys come once a frame, and a frame can be long.
+/// In Darner's native version and in CNF the keys come once a frame, and a frame can be long.
 const LATE_BY_FRAMES: u32 = 32;
 
 /// The keys of the launcher's own menu: F10, F1 too in Darner's native version, and F11 in CNF.
@@ -353,17 +360,31 @@ impl Held {
         self.taken
     }
 
+    /// The keys of `down` that count: not those the game came to the front with (`Alt` and `Tab`, mostly).
+    fn since_front(&mut self, front: bool, down: &[u8]) -> Vec<u8> {
+        if front && !self.was_front {
+            self.brought = down.to_vec();
+        }
+        self.was_front = front;
+        self.brought.retain(|vk| down.contains(vk));
+        down.iter().copied().filter(|vk| !self.brought.contains(vk)).collect()
+    }
+
     /// `down`: the keys physically held; `given`: the launcher's. Returns whether it holds them.
-    fn step(&mut self, down: &[u8], given: &[KeyState]) -> bool {
+    /// `cnf`: the launcher is CNF, whose menu opens with its key alone. There a key that is missing holds the mouse only
+    /// while it is down: let go before CNF gave it, it would hold it until the next key.
+    fn step(&mut self, down: &[u8], given: &[KeyState], cnf: bool) -> bool {
         let menu_key = launchers_keys().iter().any(|vk| down.contains(vk));
         let escape = down.contains(&0x1B);
         let pressed = menu_key && !self.menu_key;
         if pressed {
             // F10 opens the launcher's menu or closes it.
-            self.ending = self.taken;
+            self.ending = self.taken && !self.guessed;
             self.taken = true;
+            (self.guessed, self.escaped) = (false, false);
         } else if escape && !self.escape && self.taken {
             self.ending = true;
+            self.escaped = !self.guessed;
         }
         self.menu_key = menu_key;
         self.escape = escape;
@@ -371,14 +392,16 @@ impl Held {
         let seen = held.iter().any(|vk| given.iter().any(|k| k.virtual_key == *vk));
         if seen && !menu_key {
             (self.taken, self.missing, self.ending) = (false, 0, false);
+            (self.guessed, self.escaped) = (false, false);
         } else if held.is_empty() {
             self.missing = 0;
-            if self.ending && !menu_key {
-                (self.taken, self.ending) = (false, false);
+            if (self.ending || cnf && self.guessed) && !menu_key {
+                (self.taken, self.ending, self.guessed) = (false, false, false);
             }
         } else {
             self.missing += 1;
-            if self.missing >= if super::enginepad::on() { LATE_BY_FRAMES } else { LATE } {
+            if self.missing >= if cnf || super::enginepad::on() { LATE_BY_FRAMES } else { LATE } {
+                self.guessed |= !self.taken && !self.escaped;
                 self.taken = true;
             }
         }
@@ -408,14 +431,15 @@ impl Launcher {
         } else {
             Vec::new()
         };
+        let counts = self.held.since_front(front, &down);
         self.keys = keys_now().unwrap_or_default();
         let taken = match (front && super::enginepad::on()).then(super::enginepad::menu_is_open).flatten() {
             Some(open) => self.held.told(open, &down),
-            None => self.held.step(&down, &self.keys),
+            None => self.held.step(&counts, &self.keys, cnf()),
         };
         if TAKEN.swap(taken, Relaxed) != taken {
             if cnf() {
-                tracing::info!(taken, "CNF's menu has the input");
+                tracing::info!(taken, guessed = self.held.guessed, "CNF's menu has the input");
             } else {
                 tracing::debug!(taken, "the launcher's menu or wait has the input");
             }
@@ -492,20 +516,20 @@ mod tests {
     #[test]
     fn the_launchers_menu_is_noticed_and_its_end_too() {
         let mut held = Held::default();
-        assert!(!held.step(&[b'W'], &[]));
-        assert!(!held.step(&[b'W'], &[key(b'W')]));
+        assert!(!held.step(&[b'W'], &[], false));
+        assert!(!held.step(&[b'W'], &[key(b'W')], false));
         // F10: at once.
-        assert!(held.step(&[0x79], &[]));
-        assert!(held.step(&[], &[]));
+        assert!(held.step(&[0x79], &[], false));
+        assert!(held.step(&[], &[], false));
         // A key in the menu.
         for _ in 0..10 {
-            assert!(held.step(&[0x28], &[]));
+            assert!(held.step(&[0x28], &[], false));
         }
-        assert!(held.step(&[], &[]));
+        assert!(held.step(&[], &[], false));
         // F10 again: over once the key is up, with no other key needed (the mouse works at once).
-        assert!(held.step(&[0x79], &[]));
-        assert!(!held.step(&[], &[]));
-        assert!(!held.step(&[b'W'], &[key(b'W')]));
+        assert!(held.step(&[0x79], &[], false));
+        assert!(!held.step(&[], &[], false));
+        assert!(!held.step(&[b'W'], &[key(b'W')], false));
     }
 
     #[test]
@@ -524,24 +548,64 @@ mod tests {
     #[test]
     fn escape_that_only_left_a_row_is_put_right_by_the_next_key() {
         let mut held = Held::default();
-        held.step(&[0x79], &[]);
-        held.step(&[], &[]);
-        assert!(held.step(&[0x1B], &[]));
-        assert!(!held.step(&[], &[]));
+        held.step(&[0x79], &[], false);
+        held.step(&[], &[], false);
+        assert!(held.step(&[0x1B], &[], false));
+        assert!(!held.step(&[], &[], false));
         let mut taken = false;
         for _ in 0..LATE {
-            taken = held.step(&[0x28], &[]);
+            taken = held.step(&[0x28], &[], false);
         }
         assert!(taken);
+    }
+
+    #[test]
+    fn a_key_let_go_before_cnf_gave_it_does_not_hold_the_mouse() {
+        let mut held = Held::default();
+        // A long frame: the key comes late.
+        for _ in 0..LATE_BY_FRAMES - 1 {
+            assert!(!held.step(&[b'W'], &[], true));
+        }
+        assert!(!held.step(&[b'W'], &[key(b'W')], true));
+        // One CNF never gives: over as it is let go.
+        for _ in 0..LATE_BY_FRAMES {
+            held.step(&[0xAF], &[], true);
+        }
+        assert!(held.step(&[0xAF], &[], true));
+        assert!(!held.step(&[], &[], true));
+        // Its menu still has the mouse until it is closed, with keys used in it too.
+        held.step(&[], &[], true);
+        assert!(held.step(&[0x79], &[], true) && held.step(&[], &[], true));
+        for _ in 0..100 {
+            assert!(held.step(&[0x28], &[], true));
+        }
+        assert!(held.step(&[], &[], true));
+        assert!(held.step(&[0x79], &[], true));
+        assert!(!held.step(&[], &[], true));
+    }
+
+    #[test]
+    fn the_keys_that_brought_the_game_to_the_front_do_not_count() {
+        let mut held = Held::default();
+        let (alt, tab) = (0xA4, 0x09);
+        assert!(held.since_front(false, &[]).is_empty());
+        for _ in 0..100 {
+            let counts = held.since_front(true, &[alt, tab]);
+            assert!(!held.step(&counts, &[], true));
+        }
+        assert_eq!(held.since_front(true, &[alt, b'W']), [b'W']);
+        // Let go and pressed again, it is a key as any.
+        assert!(held.since_front(true, &[]).is_empty());
+        assert_eq!(held.since_front(true, &[alt]), [alt]);
     }
 
     #[test]
     fn a_wait_for_pipelines_holds_until_a_key_comes_through() {
         let mut held = Held::default();
         for _ in 0..LATE {
-            held.step(&[b'W'], &[]);
+            held.step(&[b'W'], &[], false);
         }
-        assert!(held.step(&[b'W'], &[]));
-        assert!(!held.step(&[b'W'], &[key(b'W')]));
+        assert!(held.step(&[b'W'], &[], false));
+        assert!(!held.step(&[b'W'], &[key(b'W')], false));
     }
 }

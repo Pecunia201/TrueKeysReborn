@@ -2,6 +2,16 @@
 
 Each version's section is the text of its release page.
 
+## 2.0.13
+
+- **CNF 2.0: the mouse no longer goes dead for a moment**, mostly after `Alt+Tab` back into the game or a short stutter.
+- **Restart and Quit in the pause menu work with the mouse.** They are on the right side during a mission: point at one and click.
+- **`S` moves down in the pause menu again.** Only the down arrow did.
+
+To update, close the game and replace `native_input.dll`; your keys stay. In CNF, if you come from 2.0.11 or older, copy
+`wevtapi.dll` into `bin` too and delete our old `avrt.dll` there. New to CNF? The
+[README](https://github.com/Pecunia201/EasyKeys#cnf-20) has the steps.
+
 ## 2.0.12
 
 - **CNF 2.0: EasyKeys no longer replaces another mod's `avrt.dll`.** Our file in CNF's `bin` folder is called `wevtapi.dll` now.

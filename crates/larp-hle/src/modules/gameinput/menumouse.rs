@@ -298,6 +298,8 @@ struct Ui {
     changed: Changed,
     to_open: Option<ToOpen>,
     leaving: Option<Backs>,
+    /// The focus is on its way to the pause menu's other list: the presses so far, and the last.
+    crossing: Option<(u32, Option<Instant>)>,
     /// The button of the prompt clicked, until it is pressed; and the one
     /// held down with the mouse since.
     prompt_click: Option<u32>,
@@ -437,6 +439,7 @@ static UI: Mutex<Ui> = Mutex::new(Ui {
     changed: Changed::NEW,
     to_open: None,
     leaving: None,
+    crossing: None,
     prompt_click: None,
     prompt_held: None,
     slider: None,
@@ -913,6 +916,34 @@ fn map_hover(ui: &mut Ui, waking: bool, now: Instant) {
     ui.to_open = Some(to);
 }
 
+/// A press of left or right to the pause menu's other list goes out again after this long, and no more often than this.
+const CROSS_WAIT: Duration = Duration::from_millis(600);
+const MAX_CROSS: u32 = 3;
+
+/// Takes the focus to the pause menu's other list, once the mouse has moved onto it or clicks there. `over`: what the
+/// menus' frame saw last. Returns the press to make now: -1 left, 1 right.
+fn cross(crossing: &mut Option<(u32, Option<Instant>)>, over: Option<Option<i32>>, asked: bool, waking: bool, now: Instant) -> Option<i32> {
+    if asked && crossing.is_none() {
+        *crossing = Some((0, None));
+    }
+    let (n, last) = (*crossing)?;
+    match over {
+        // Not looked there yet.
+        None => None,
+        Some(None) => {
+            // There, or the mouse has gone elsewhere: the hover takes the row it is on.
+            *crossing = None;
+            HOVER_SEQ.fetch_add(1, Ordering::AcqRel);
+            None
+        }
+        Some(Some(way)) if !waking && n < MAX_CROSS && last.is_none_or(|t| now.duration_since(t) >= CROSS_WAIT) => {
+            *crossing = Some((n + 1, Some(now)));
+            Some(way)
+        }
+        Some(Some(_)) => None,
+    }
+}
+
 /// The pad the mouse makes on the menus now; `buttons` the mouse buttons
 /// held now (bits by virtual key, as `GetAsyncKeyState` has them), so a
 /// release the window missed lets go.
@@ -935,7 +966,10 @@ pub(super) fn pad(mode: UiMode, buttons_held: u32) -> PadState {
     let asleep = ui.pad_sent_at.is_none_or(|t| now.duration_since(t) > PAD_QUIET);
     // Only for a button that goes out as the pad's.
     let on_pad = |button: u32| crate::native::menu_keys() & button == 0;
-    let clicked = ui.a_after_steps && on_pad(A) || ui.map_row_click && on_pad(RIGHT) || ui.to_open.is_some() && on_pad(RIGHT) || ui.leaving.is_some() && on_pad(B) || ui.prompt_click.is_some_and(on_pad);
+    let over = crate::mouselook::across(cursor_norm());
+    // A click there too: the keys may have taken the focus away under a mouse that rests.
+    let asked = crate::mouselook::take_across() || ui.a_after_steps && matches!(over, Some(Some(_)));
+    let clicked = ui.a_after_steps && on_pad(A) || (asked || ui.crossing.is_some()) && on_pad(RIGHT) || ui.map_row_click && on_pad(RIGHT) || ui.to_open.is_some() && on_pad(RIGHT) || ui.leaving.is_some() && on_pad(B) || ui.prompt_click.is_some_and(on_pad);
     if clicked && asleep && ui.waking_since.is_none() {
         ui.waking_since = Some(now);
     }
@@ -950,6 +984,10 @@ pub(super) fn pad(mode: UiMode, buttons_held: u32) -> PadState {
     if waking || near && ui.kept_awake.is_some_and(|t| now.duration_since(t) < PAD_WAKE) {
         buttons |= WAKE;
     }
+    if mode == UiMode::Menu && let Some(way) = cross(&mut ui.crossing, over, asked, waking, now) {
+        tracing::debug!(way, "menu mouse: to the pause menu's other list");
+        ui.pulse(if way < 0 { LEFT } else { RIGHT });
+    }
     if waking {
     } else if let Some(button) = ui.prompt_click.take() {
         ui.pulse(button);
@@ -959,7 +997,8 @@ pub(super) fn pad(mode: UiMode, buttons_held: u32) -> PadState {
     buttons |= ui.prompt_held.unwrap_or(0);
     let mut settled = false;
     if ui.a_after_steps && !waking && !steps_busy {
-        settled = crate::mouselook::hover_settled();
+        // A is never for the other list's row.
+        settled = crate::mouselook::hover_settled() && ui.crossing.is_none() && !matches!(over, Some(Some(_)));
         let since = *ui.click_waits.get_or_insert(now);
         let nothing = crate::mouselook::nothing_to_hover();
         if !settled && now.duration_since(since) >= if nothing { NO_ROW_WAIT } else { CLICK_WAIT } {
@@ -1186,6 +1225,28 @@ mod tests {
         assert!(closing(ms(400), 1, 0));
         assert!(!closing(ms(400), 1, 2));
         assert!(!closing(ms(1000), 1, 1));
+    }
+
+    #[test]
+    fn the_focus_goes_to_the_other_list_with_one_press() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let mut crossing = None;
+        // The mouse rests there and the keys go back and forth: nothing.
+        assert_eq!(cross(&mut crossing, Some(Some(1)), false, false, at(0)), None);
+        assert!(crossing.is_none());
+        // It moves onto it, and the stand-in wakes first.
+        assert_eq!(cross(&mut crossing, None, true, false, at(0)), None);
+        assert_eq!(cross(&mut crossing, Some(Some(1)), false, true, at(10)), None);
+        assert_eq!(cross(&mut crossing, Some(Some(1)), false, false, at(100)), Some(1));
+        assert_eq!(cross(&mut crossing, Some(Some(1)), true, false, at(200)), None);
+        let seq = HOVER_SEQ.load(Ordering::Acquire);
+        assert_eq!(cross(&mut crossing, Some(None), false, false, at(250)), None);
+        assert!(crossing.is_none() && HOVER_SEQ.load(Ordering::Acquire) > seq);
+        // One that is never taken is given up, and still holds the click back.
+        let sent = (0..10).filter(|i| cross(&mut crossing, Some(Some(-1)), true, false, at(1000 + i * 700)).is_some()).count();
+        assert_eq!(sent, 3);
+        assert!(crossing.is_some());
     }
 
     #[test]

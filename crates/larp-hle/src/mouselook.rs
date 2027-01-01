@@ -3518,6 +3518,8 @@ struct Look {
     /// For the cursor: `section_waits`, and the steps to the tab under it with the
     /// bar and tab that can be picked there.
     section: Option<bool>,
+    /// The way to the list under the cursor, while another has the focus.
+    across: Option<i32>,
     /// The map's sections, while they show.
     sections: Option<Sections>,
     tab: Option<(i32, Option<(u64, i32)>)>,
@@ -3535,7 +3537,7 @@ struct Look {
     slider: Option<Slider>,
 }
 
-static LOOK: std::sync::Mutex<Look> = std::sync::Mutex::new(Look { at: 0, cursor: [-1.0; 2], lists: Vec::new(), section: None, sections: None, tab: None, pages: None, characters: false, close: None, bar: None, arrow: None, slider: None });
+static LOOK: std::sync::Mutex<Look> = std::sync::Mutex::new(Look { at: 0, cursor: [-1.0; 2], lists: Vec::new(), section: None, across: None, sections: None, tab: None, pages: None, characters: false, close: None, bar: None, arrow: None, slider: None });
 
 /// Takes the look, on the menus' own thread: at once when the cursor is elsewhere,
 /// else every 30 ms.
@@ -3549,7 +3551,7 @@ fn look() {
         }
     }
     let (base, root) = (BASE.load(Ordering::Acquire), MENU_ROOT.load(Ordering::Relaxed));
-    let mut new = Look { at: now, cursor, lists: Vec::new(), section: None, sections: None, tab: None, pages: None, characters: false, close: None, bar: None, arrow: None, slider: None };
+    let mut new = Look { at: now, cursor, lists: Vec::new(), section: None, across: None, sections: None, tab: None, pages: None, characters: false, close: None, bar: None, arrow: None, slider: None };
     if base != 0 && root != 0 && ui_mode() != UiMode::None {
         // SAFETY: sane widgets only.
         unsafe {
@@ -3557,7 +3559,9 @@ fn look() {
                 && let Some([x, y, w, h]) = widget_bounds(base, root)
             {
                 let part = |b: [f32; 4]| [(b[0] - x) / w, (b[1] - y) / h, b[2] / w, b[3] / h];
-                new.lists = menu_lists(base, root).into_iter().map(|(l, rows)| (l, rows.iter().map(|r| part(r.bounds)).collect())).collect();
+                let lists = menu_lists(base, root);
+                new.across = ui_point(base, root, cursor).and_then(|(px, py)| across_at(&lists, px, py));
+                new.lists = lists.into_iter().map(|(l, rows)| (l, rows.iter().map(|r| part(r.bounds)).collect())).collect();
             }
             if let Some(bar) = four_tabs(base, root, 0) {
                 let at = ui_point(base, root, cursor).and_then(|(px, py)| tab_bar_at(base, root, 0, px, py)).filter(|t| t.0 == bar);
@@ -3814,6 +3818,43 @@ fn forget_menu() {
     sides::set(0);
 }
 
+/// The pause menu's own list and the one at its right in a mission (restart it, quit it), by their names' hashes.
+const PAUSE_ROWS: u32 = 0x2482_e34c;
+const MISSION_ROWS: u32 = 0xd03c_f34c;
+
+/// The way the focus has to go to get to the list `on` is the cursor's: 1 right, -1 left. Each list as its name's hash
+/// and whether a row of it has the focus. Only between these two: on other pages left and right change settings.
+fn way_across(lists: &[(u32, bool)], on: usize) -> Option<i32> {
+    let other = |name: u32| lists.iter().any(|&(n, lit)| n == name && lit);
+    let (name, lit) = *lists.get(on)?;
+    match name {
+        _ if lit => None,
+        MISSION_ROWS if other(PAUSE_ROWS) => Some(1),
+        PAUSE_ROWS if other(MISSION_ROWS) => Some(-1),
+        _ => None,
+    }
+}
+
+/// `way_across` for a point of the menu. In the menus' frame.
+unsafe fn across_at(lists: &[(u64, Vec<MenuRow>)], px: f32, py: f32) -> Option<i32> {
+    let on = lists.iter().position(|(_, rows)| rows.iter().any(|r| rect_area_at(r.bounds, px, py).is_some()))?;
+    // SAFETY: lists read just now.
+    let names: Vec<_> = lists.iter().map(|(l, rows)| (unsafe { ((l + 0x134) as *const u32).read_unaligned() }, rows.iter().any(|r| r.focused))).collect();
+    way_across(&names, on)
+}
+
+/// The mouse moved onto the one of the two lists that does not have the focus: the way there, 0 for none.
+static ACROSS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+pub(crate) fn take_across() -> bool {
+    ACROSS.swap(0, Ordering::AcqRel) != 0
+}
+
+/// The way to the list under the cursor as last seen, `None` when it has the focus. The outer `None`: not looked there yet.
+pub(crate) fn across(cursor: [f32; 2]) -> Option<Option<i32>> {
+    looked(|l| (l.cursor == cursor).then_some(l.across))?
+}
+
 fn hover_now() {
     let mode = ui_mode();
     if mode == UiMode::None {
@@ -3905,6 +3946,12 @@ fn hover_now() {
             // Past the visible rows: the game scrolls its list.
             mm::set_menu_steps(wheel);
         }
+        return;
+    }
+    // SAFETY: lists read just now.
+    if let Some(way) = unsafe { across_at(&lists, px, py) } {
+        // The row takes the focus once its list has it.
+        ACROSS.store(way, Ordering::Release);
         return;
     }
     for (l, rows) in &lists {
@@ -4038,10 +4085,10 @@ unsafe fn list_rows(base: usize, l: u64) -> Option<Vec<MenuRow>> {
     }
     rows.sort_by(|a, b| a.bounds[1].total_cmp(&b.bounds[1]));
     // One column, rows with a size and not overlapping (the map has containers
-    // that hold highlights but no rows).
+    // that hold highlights but no rows). Restart and Quit Mission share 3 of their 128 pixels.
     let column = rows.len() >= 2
         && rows.iter().all(|r| r.bounds[2] > 1.0 && r.bounds[3] > 1.0 && (r.bounds[0] - rows[0].bounds[0]).abs() <= 1.0)
-        && rows.windows(2).all(|w| w[1].bounds[1] >= w[0].bounds[1] + w[0].bounds[3] - 1.0);
+        && rows.windows(2).all(|w| w[1].bounds[1] >= w[0].bounds[1] + w[0].bounds[3] - (0.05 * w[0].bounds[3]).max(1.0));
     column.then_some(rows)
 }
 
@@ -4055,6 +4102,19 @@ pub(crate) fn click_lands([x, y]: [f32; 2]) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::{AtomicPair, MouseOwner, heading_of, mouse_owner, rect_inside, registered_raw_devices, share_latched, turn_between, window_class};
+
+    #[test]
+    fn only_the_pause_menus_two_lists_hand_the_focus_over() {
+        use super::{MISSION_ROWS as MISSION, PAUSE_ROWS as PAUSE, way_across};
+        assert_eq!(way_across(&[(PAUSE, true), (MISSION, false)], 1), Some(1));
+        assert_eq!(way_across(&[(PAUSE, false), (MISSION, true)], 0), Some(-1));
+        // Where the focus is already, and where no one has it.
+        assert_eq!(way_across(&[(PAUSE, true), (MISSION, false)], 0), None);
+        assert_eq!(way_across(&[(PAUSE, false), (MISSION, false)], 1), None);
+        // Another page's lists.
+        assert_eq!(way_across(&[(PAUSE, true), (7, false)], 1), None);
+        assert_eq!(way_across(&[(7, true), (8, false)], 1), None);
+    }
 
     #[test]
     fn the_panel_of_an_open_list_is_as_high_as_the_screen() {
