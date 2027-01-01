@@ -2,6 +2,21 @@
 
 Each version's section is the text of its release page.
 
+## 2.0.8
+
+- **No more crash in CNF 2.0 without a controller plugged in.**
+- **Cash machines: keep scrolling and the amount goes faster and faster**, as with an arrow key held. One scroll is still one step.
+  Typing the amount is gone.
+- **Hitting is on `R` only**: tap for a light punch, hold for a heavy one. A left click with empty hands doesn't punch any more, as
+  it got in the way of too many other things.
+- **At a bed, one scroll is one step of the alarm**, back and forth. It could skip a time of day.
+- **The wardrobe's and shops' prompts show the mouse buttons**: left to take or wear something, right (held) to leave.
+- **Prompts for going back show the right mouse button** instead of `Ctrl`, and in bed the prompt for the phone shows the middle
+  one instead of the up arrow. `Ctrl` and the arrow still work. Minigames that use the right button for something else keep `Ctrl`.
+
+To update, close the game and replace `native_input.dll`; your keys stay. New to CNF? The
+[README](https://github.com/Pecunia201/TrueKeysReborn#cnf-20) has the steps.
+
 ## 2.0.7
 
 **Works with CNF 2.0 now.** CNF has no `mods` folder, so the zip has a `CNF` folder for it: copy what is in it into CNF's `bin`

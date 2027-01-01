@@ -629,6 +629,11 @@ pub fn left_button_icon() -> Option<u32> {
     icon_showing(0x01).filter(|&icon| controls(icon) == Some(&[PadControl::RightTrigger][..]))
 }
 
+/// The left trigger's, when its cap shows the right mouse button.
+pub fn right_button_icon() -> Option<u32> {
+    icon_showing(0x02).filter(|&icon| controls(icon) == Some(&[PadControl::LeftTrigger][..]))
+}
+
 /// The first added key icon for a single-button prompt, with the current bindings.
 pub fn icon_for_button(number: u32, bound: &[(PadControl, Vec<u8>)]) -> Option<u32> {
     if !ADDED.load(Ordering::Relaxed) {

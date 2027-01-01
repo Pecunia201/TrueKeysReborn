@@ -1,7 +1,7 @@
 //! What the mouse does while a key is held.
 //! - The radio on foot shares the cover key: a tap takes cover (once let go), held it opens the radio's menu. Only while
 //!   there is a radio to open (headphones on), not while aiming. Else the key is the cover's as ever. With something to
-//!   eat or drink in the hand it is only the radio's: the left button does that ([`crate::punch`]).
+//!   eat or drink in the hand it is only the radio's: the left button does that ([`crate::sip`]).
 //! - The radio's menu, on foot and in a vehicle: the mouse sideways goes through the stations, up / down through the
 //!   menu's rows.
 //! - The character picker: a flick of the mouse to a side is the next character. The camera stays. A tap of its key is
@@ -111,7 +111,7 @@ fn shared_key(live: &Live) -> Option<u32> {
 pub fn step(live: &Live, foot: bool, play: bool) {
     let now = now_ms();
     // Not the click that presses it for a drink.
-    let down = play && shared_key(live).is_some_and(|vk| !crate::punch::holds(vk) && key_state(vk));
+    let down = play && shared_key(live).is_some_and(|vk| !crate::sip::holds(vk) && key_state(vk));
     {
         let mut key = lock(&KEY);
         key.away(play);
@@ -148,7 +148,7 @@ pub fn key(live: &Live, standin: Standin, vk: u32) -> Option<bool> {
         return Some(on);
     }
     let radio = standin.own && standin.action == hashes()[0];
-    if !radio && let Some(clicks) = drink_key(live, standin, vk, crate::punch::drinks()) {
+    if !radio && let Some(clicks) = drink_key(live, standin, vk, crate::sip::drinks()) {
         return Some(clicks);
     }
     if (!radio && standin.button != COVER) || shared_key(live) != Some(vk) {
@@ -158,7 +158,7 @@ pub fn key(live: &Live, standin: Standin, vk: u32) -> Option<bool> {
     if radio { Some(key.held(now_ms())) } else { key.tapped(now_ms()) }
 }
 
-/// Whether `standin` hears a key of RB while there is a drink in the hand (`drinks`: [`crate::punch::drinks`]).
+/// Whether `standin` hears a key of RB while there is a drink in the hand (`drinks`: [`crate::sip::drinks`]).
 fn drink_key(live: &Live, standin: Standin, vk: u32, drinks: Option<bool>) -> Option<bool> {
     drinks.filter(|_| standin.button == COVER && live.buttons.get(&COVER).is_some_and(|keys| keys.contains(&vk)))
 }

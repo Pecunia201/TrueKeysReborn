@@ -3277,6 +3277,8 @@ fn find_prompts() {
         let Some(mut buttons) = place.controls().filter(|_| base != 0) else { continue };
         if buttons == [larp_core::pad::PadControl::RightTrigger] && crate::native::left_selects() {
             buttons = &[larp_core::pad::PadControl::A];
+        } else if buttons == [larp_core::pad::PadControl::LeftTrigger] && crate::native::right_backs() {
+            buttons = &[larp_core::pad::PadControl::B];
         }
         // SAFETY: sane widgets only.
         let found = unsafe {

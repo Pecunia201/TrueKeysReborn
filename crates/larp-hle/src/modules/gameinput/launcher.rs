@@ -235,7 +235,8 @@ fn current(kind: u32) -> Option<Reading> {
             &mut out,
         )
     };
-    (hr >= 0 && out != 0).then_some(Reading(out))
+    // Made only when there is one: dropped, a reading of nothing (no controller) would be given back, and end the game.
+    (hr >= 0 && out != 0).then(|| Reading(out))
 }
 
 fn pad_now() -> Option<PadState> {

@@ -301,10 +301,15 @@ unsafe extern "win64" fn walk(sources: usize, list: usize, flag: usize) -> usize
         unsafe { ((list + LIST_COUNT) as *mut i32).write(new_count) };
         return new_count as usize;
     }
+    if caps && let Some(icon) = right_back(&set_sources(sources)).or_else(|| phone_up(&set_sources(sources))) && let Some(new_count) = swap(icons, before, after, icon as i32) {
+        // SAFETY: as above.
+        unsafe { ((list + LIST_COUNT) as *mut i32).write(new_count) };
+        return new_count as usize;
+    }
     // A drink in the hand: the left button is its key too, and shown for it. Not told to `enter`: it asks for no click.
     if caps
         && !larp_hle::native::game_menu()
-        && crate::punch::shows(&set_sources(sources), crate::native_input::NO_SOURCE, crate::native_input::mapping_on)
+        && crate::sip::shows(&set_sources(sources), crate::native_input::NO_SOURCE, crate::native_input::mapping_on)
         && let Some(icon) = larp_game::prompts::icon_for_key(0x01)
         && let Some(new_count) = swap(icons, before, after, icon as i32)
     {
@@ -394,13 +399,60 @@ fn left_select(sources: &[u32]) -> Option<u32> {
         }
         return icon;
     }
-    if game_menu() && !menu_pointer() {
+    let points = crate::reborn::shop::points();
+    if game_menu() && !menu_pointer() && !points {
         return None;
     }
-    let shop = larp_hle::native::shop_menu() && menu_pointer() && !crate::reborn::shop::mirror();
+    let shop = points || larp_hle::native::shop_menu() && menu_pointer() && !crate::reborn::shop::mirror();
     (shop || crate::keypad::up() || crate::wheel_click::left_takes() || crate::enter::shows(crate::native_input::mapping_on))
         .then(|| larp_game::prompts::icon_for_key(0x01))
         .flatten()
+}
+
+/// The right button's picture for a prompt of the back button (B by itself), where a right click goes back as its key does.
+/// Not where it is held for something else (a shop's screen without a list, a minigame's aim): there the key alone goes back.
+fn right_back(sources: &[u32]) -> Option<u32> {
+    use larp_hle::native::{game_menu, menu_clicks, menu_pointer, set_right_backs};
+    const LT: u32 = 0x3009;
+    const RIGHT: u8 = 0x02;
+    /// When a menu last drew a prompt of the left trigger, whose picture is the same.
+    static TRIGGER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let menu = menu_clicks();
+    let now = crate::reborn::now_ms();
+    if menu && sources.contains(&LT) {
+        TRIGGER.store(now.max(1), Ordering::Relaxed);
+        set_right_backs(false);
+    }
+    if sources.first() != Some(&0x3005) || sources.get(1) != Some(&crate::native_input::NO_SOURCE) || crate::vehicle_menu::up() {
+        return None;
+    }
+    if menu {
+        // The trigger's own picture can be clicked; where that one is the trigger's, the added one still says what goes back.
+        let trigger = TRIGGER.load(Ordering::Relaxed);
+        let free = trigger == 0 || now.saturating_sub(trigger) > 1000;
+        let icon = free.then(larp_game::prompts::right_button_icon).flatten().filter(|_| {
+            crate::native_live::read(|live| live.buttons.get(&LT).and_then(|keys| keys.first()) == Some(&u32::from(RIGHT)))
+        });
+        set_right_backs(icon.is_some());
+        return icon.or_else(|| larp_game::prompts::icon_for_key(RIGHT));
+    }
+    let points = crate::reborn::shop::points();
+    let shop = points || larp_hle::native::shop_menu() && menu_pointer() && !crate::reborn::shop::mirror();
+    let back = if game_menu() && !menu_pointer() { points } else { shop || crate::keypad::up() || crate::enter::shows_back(crate::native_input::mapping_on) };
+    static SAID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    if !back && SAID.fetch_add(1, Ordering::Relaxed) < 60 {
+        tracing::info!(menu = game_menu(), mirror = crate::reborn::shop::mirror(), "a prompt of the back button, not by the right button's rule: {sources:x?}");
+    }
+    back.then(|| larp_game::prompts::icon_for_key(RIGHT)).flatten()
+}
+
+/// The phone's mouse button for the prompt that brings it up in bed, which is the menus' up (the Up arrow does it too).
+fn phone_up(sources: &[u32]) -> Option<u32> {
+    if larp_hle::native::game_menu() || !crate::enter::brings_phone_up(sources, crate::native_input::mapping_on) {
+        return None;
+    }
+    let key = crate::native_live::read(|live| live.phone_mouse.first().copied())?;
+    larp_game::prompts::icon_for_key(u8::try_from(key).ok()?)
 }
 
 /// Whether the set at `set` holds an axis of a minigame's turned stick, which the title has no picture for.

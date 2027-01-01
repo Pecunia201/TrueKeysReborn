@@ -101,6 +101,22 @@ pub fn mirror() -> bool {
     MIRROR.load(Relaxed)
 }
 
+/// When this screen came (0: none is up), and whether it has had something to point at.
+static CAME: AtomicU64 = AtomicU64::new(0);
+static LISTED: AtomicBool = AtomicBool::new(false);
+/// Its prompts are drawn once, as it comes: before the pointer is out, which takes this long (ms) at most.
+const COMES_MS: u64 = 1500;
+
+/// Whether the mouse is a pointer on the screen that is up, or is about to be: the left button takes, the right one goes
+/// back. Not on one without a list, where its buttons zoom.
+pub fn points() -> bool {
+    mirror() && will_point(LISTED.load(Relaxed), now_ms().saturating_sub(CAME.load(Relaxed)))
+}
+
+fn will_point(listed: bool, up_for: u64) -> bool {
+    listed || up_for < COMES_MS
+}
+
 fn down(vk: u32) -> bool {
     // SAFETY: a plain query.
     unsafe { GetAsyncKeyState(vk as i32) < 0 }
@@ -117,7 +133,10 @@ pub fn step(mirror: bool) -> bool {
     let now = now_ms();
     let window = if mirror && super::super::native_input::our_window_in_front() { crate::window::in_front() } else { None };
     let mut s = lock(&STATE);
-    MIRROR.store(mirror, Relaxed);
+    if MIRROR.swap(mirror, Relaxed) != mirror {
+        CAME.store(now, Relaxed);
+        LISTED.store(false, Relaxed);
+    }
     let up = s.panel.update(window.is_some(), now);
     if up && !s.up {
         hover::PANEL_ITEMS.store(0, Relaxed);
@@ -144,6 +163,7 @@ pub fn step(mirror: bool) -> bool {
     if OUT.swap(out, Relaxed) != out {
         tracing::info!(on = out, "shop / wardrobe: the mouse is a pointer (middle button held: the camera's)");
     }
+    LISTED.fetch_or(out, Relaxed);
     larp_hle::native::set_shop_pointer(out);
     let (left, right) = (down(0x01), down(0x02));
     let (left_was, right_was) = (std::mem::replace(&mut s.left, left), std::mem::replace(&mut s.right, right));
@@ -229,6 +249,13 @@ mod tests {
         p.shift((-9000, 9000), 1.0);
         assert_eq!(p.at, (0.0, 0.999));
         assert!(!p.update(false, 1600));
+    }
+
+    #[test]
+    fn its_prompts_show_the_mouse_as_it_comes_and_while_it_has_a_list() {
+        assert!(will_point(false, 250), "drawn before the pointer is out");
+        assert!(will_point(true, 60_000));
+        assert!(!will_point(false, COMES_MS), "no list: the buttons zoom");
     }
 
     #[test]

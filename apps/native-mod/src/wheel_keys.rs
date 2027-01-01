@@ -295,10 +295,6 @@ static BINOCULARS_HELD: AtomicBool = AtomicBool::new(false);
 /// No weapon or tool is in the player's hand.
 static EMPTY: AtomicBool = AtomicBool::new(false);
 
-pub fn empty_hand() -> bool {
-    EMPTY.load(Ordering::Relaxed)
-}
-
 pub fn binoculars_held() -> bool {
     BINOCULARS_HELD.load(Ordering::Relaxed)
 }

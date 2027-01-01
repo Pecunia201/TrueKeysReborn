@@ -208,7 +208,7 @@ In the phone's camera and photo mode the mouse turns the camera, the wheel zooms
 | `R` / `X` / `G` | Reload / switch shoulder / detonate |
 | Middle mouse, wheel while aiming | Look through the sights, zoom |
 | `Shift` while zoomed in | Steady aim |
-| `R` / `T` / `Space` in a fist fight | Attack (left click too, with empty hands) / grab / block |
+| `R` / `T` / `Space` in a fist fight | Attack (tap light, hold heavy) / grab / block |
 
 ### Vehicles
 
@@ -239,7 +239,8 @@ While a minigame uses the mouse, the camera stays still.
 - **Fishing:** hold right mouse and move the mouse in small circles.
 - **Lock pick, hotwire and the like:** the mouse is the right stick. For the hotwire, `W` `A` `S` `D` turn the left ring.
 - **Lists on things (a fridge, a shelf, a phone, a bed's alarm):** the mouse wheel goes through them, left click or `Space` takes.
-- Where a left click selects as `Space` does, the prompt shows the left mouse button. `Space` still works.
+- Where a left click selects as `Space` does, the prompt shows the left mouse button. Where a right click goes back as `Ctrl`
+  does, it shows the right one. `Space` and `Ctrl` still work.
 - **Keypads:** type the numbers. Or the mouse, the arrow keys or `W` `A` `S` `D` move; left click, `Space`, `Enter` or `E` presses; right click or
   `Ctrl` leaves.
 - **Something that wants a controller's triggers:** `Shift` and the menu's key open the Trigger Simulator, which works them with

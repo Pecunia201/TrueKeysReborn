@@ -1002,7 +1002,6 @@ pub fn set_machine(on: bool) {
     if MACHINE.swap(on, Ordering::Relaxed) != on {
         ON_PAGE.store(0, Ordering::Relaxed);
         ADJUST.store(0, Ordering::Relaxed);
-        AMOUNT.store(-1, Ordering::Relaxed);
         *MOVED.lock().unwrap_or_else(PoisonError::into_inner) = (0, 0, 0);
     }
 }
@@ -1020,75 +1019,16 @@ pub fn machine_adjusts() -> i32 {
     ADJUST.swap(0, Ordering::Relaxed)
 }
 
-/// The amount shown on the machine's page; -1: none, or not known.
-static AMOUNT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(-1);
-/// An amount typed is on its way: what changes it stays selected.
-static TYPING: AtomicBool = AtomicBool::new(false);
-/// A text on a page, and where its characters are (live, 2026-12-31).
-const TEXT: u64 = 0x061a_2c90;
-const TEXT_CHARS: u64 = 0x190;
-
-/// The amount the machine's page shows, if it is one to choose an amount on.
-pub fn machine_amount() -> Option<i64> {
-    let amount = AMOUNT.load(Ordering::Relaxed);
-    (amount >= 0 && ON_PAGE.load(Ordering::Relaxed) == Page::Amount as u8).then_some(amount)
-}
+/// The wheel keeps the amount going: it stays selected.
+static ROLLING: AtomicBool = AtomicBool::new(false);
 
 /// Whether the page has an amount to choose.
 pub fn machine_has_amount() -> bool {
     MACHINE.load(Ordering::Relaxed) && ON_PAGE.load(Ordering::Relaxed) == Page::Amount as u8
 }
 
-pub fn set_machine_typing(on: bool) {
-    TYPING.store(on, Ordering::Relaxed);
-}
-
-/// The number of a text that is an amount and nothing else ("$1,500").
-fn amount(text: &str) -> Option<i64> {
-    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
-    let rest = text.chars().all(|c| c.is_ascii_digit() || c.is_whitespace() || "$,.<>\u{a0}".contains(c));
-    (rest && (1..=12).contains(&digits.len())).then(|| digits.parse().ok()).flatten()
-}
-
-/// The texts on the page whose middle is in `place`.
-fn texts_in(base: usize, root: u64, place: [f32; 4]) -> Vec<String> {
-    let (mut all, mut left, mut looked) = (Vec::new(), vec![root], 0);
-    while let Some(w) = left.pop() {
-        looked += 1;
-        if looked > MOST_WIDGETS {
-            break;
-        }
-        if !visible(w) {
-            continue;
-        }
-        if class(base, w) == Some(TEXT)
-            // SAFETY: a widget shown now, on the thread of its screens, before their update.
-            && let Some(at) = unsafe { widget_bounds(base, w) }
-            && beside(centre(at), place) <= 0.0
-            && let Some(bytes) = copy::<32>(u64_at(w + TEXT_CHARS))
-        {
-            let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
-            all.push(String::from_utf8_lossy(&bytes[..end]).into_owned());
-        }
-        left.extend(children(base, w));
-    }
-    all
-}
-
-/// Looks what amount the page shows; said in the log as it changes, for a while.
-fn read_amount(base: usize, root: u64, place: Option<[f32; 4]>) {
-    static SAID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    static LAST: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    let texts = place.map(|place| texts_in(base, root, place)).unwrap_or_default();
-    let now = texts.iter().filter(|t| t.contains('$')).chain(&texts).find_map(|t| amount(t)).unwrap_or(-1);
-    AMOUNT.store(now, Ordering::Relaxed);
-    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
-    if *last != texts {
-        if SAID.fetch_add(1, Ordering::Relaxed) < 200 {
-            tracing::info!(now, ?texts, "cash machine: the amount");
-        }
-        *last = texts;
-    }
+pub fn set_machine_rolling(on: bool) {
+    ROLLING.store(on, Ordering::Relaxed);
 }
 
 /// The unseen pointer over the machine's buttons, in their units.
@@ -1162,18 +1102,17 @@ fn machine(base: usize, screens: u64) {
         tracing::info!(?page, ?on, ?places, "cash machine: a page");
     }
     let tallest = (0..places.len()).max_by(|&a, &b| places[a][3].total_cmp(&places[b][3]));
-    read_amount(base, top(base, now), tallest.filter(|_| page == Page::Amount).map(|i| places[i]));
-    let typing = page == Page::Amount && TYPING.load(Ordering::Relaxed);
+    let rolling = page == Page::Amount && ROLLING.load(Ordering::Relaxed);
     let mut over = AT.lock().unwrap_or_else(PoisonError::into_inner);
     // Another page, or the keys went on: from there.
     if on.map(|i| all[i].1) != Some(over.item) {
         (over.at, over.item) = (None, on.map_or(0, |i| all[i].1));
     }
     let (x, y, notches) = std::mem::take(&mut *MOVED.lock().unwrap_or_else(PoisonError::into_inner));
-    if all.is_empty() || (x, y, notches) == (0, 0, 0) && !typing {
+    if all.is_empty() || (x, y, notches) == (0, 0, 0) && !rolling {
         return;
     }
-    let to = if typing || notches != 0 && page == Page::Amount {
+    let to = if rolling || notches != 0 && page == Page::Amount {
         ADJUST.fetch_add(notches, Ordering::Relaxed);
         tallest.filter(|&i| Some(i) != on)
     } else if notches != 0 {
@@ -1188,7 +1127,7 @@ fn machine(base: usize, screens: u64) {
     };
     let Some(to) = to.filter(|&to| Some(to) != on) else { return };
     let (controller, item, place) = all[to];
-    if notches != 0 || typing {
+    if notches != 0 || rolling {
         over.at = Some(centre(place));
     }
     over.item = item;
@@ -2833,12 +2772,6 @@ mod tests {
     /// The start page and the amount's, as on the player's pictures (2026-12-31).
     const START: [[f32; 4]; 4] = [[620.0, 495.0, 592.0, 103.0], [620.0, 631.0, 592.0, 102.0], [620.0, 766.0, 592.0, 102.0], [620.0, 1091.0, 592.0, 101.0]];
     const AMOUNT: [[f32; 4]; 3] = [[508.0, 365.0, 664.0, 262.0], [177.0, 906.0, 642.0, 110.0], [857.0, 906.0, 642.0, 110.0]];
-
-    #[test]
-    fn an_amount_is_a_number_and_nothing_else() {
-        assert_eq!(["$500", "$1,250", " 0 ", "$ 12.000"].map(super::amount), [Some(500), Some(1250), Some(0), Some(12000)]);
-        assert_eq!(["Balance: $500", "", "$", "A"].map(super::amount), [None; 4]);
-    }
 
     #[test]
     fn a_machines_wheel_goes_by_its_page() {

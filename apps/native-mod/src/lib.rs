@@ -23,7 +23,6 @@
 
 #![cfg(windows)]
 
-mod amount;
 mod analog_sdk;
 mod item_use;
 mod migrate;
@@ -41,7 +40,7 @@ mod native_meditation;
 mod presets;
 mod prompt_rebind;
 mod reborn;
-mod punch;
+mod sip;
 mod vehicle_menu;
 
 mod image;

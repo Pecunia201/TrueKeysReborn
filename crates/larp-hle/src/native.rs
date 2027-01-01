@@ -730,6 +730,17 @@ pub(crate) fn left_selects() -> bool {
     LEFT_SELECTS.load(Relaxed)
 }
 
+/// The menus' prompts with the right button's picture are the back button's (B's).
+static RIGHT_BACKS: AtomicBool = AtomicBool::new(false);
+
+pub fn set_right_backs(on: bool) {
+    RIGHT_BACKS.store(on, Relaxed);
+}
+
+pub(crate) fn right_backs() -> bool {
+    RIGHT_BACKS.load(Relaxed)
+}
+
 /// The mod's own pointer on a shop's camera screen has the mouse, its buttons and its wheel.
 static SHOP_POINTER: AtomicBool = AtomicBool::new(false);
 
