@@ -892,8 +892,11 @@ unsafe extern "system" fn raw_wndproc(
     lparam: isize,
 ) -> isize {
     use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW, WM_INPUT};
-    if msg == WM_INPUT && CAPTURED.load(Ordering::Relaxed) {
-        raw_input(lparam);
+    if msg == WM_INPUT {
+        if CAPTURED.load(Ordering::Relaxed) {
+            raw_input(lparam);
+        }
+        clicks_to_cnf(wparam, lparam);
     }
     // SAFETY: Win32 requires DefWindowProcW on WM_INPUT so the system frees the input buffer.
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
@@ -1009,9 +1012,19 @@ fn start_raw_input_thread() {
                 RAW_THREAD_ACTIVE.store(true, Ordering::Release);
                 let _ = tx.send(Ok(()));
                 let mut msg: MSG = unsafe { std::mem::zeroed() };
+                let mut taken_back = 0;
                 // SAFETY: blocking message loop dedicated solely to our hidden raw-input window.
                 while unsafe { GetMessageW(&mut msg, hwnd, 0, 0) } > 0 {
                     if msg.message == WM_TIMER && msg.wParam == RAW_OWNER_TIMER {
+                        if taken_back < CNF_TAKES && let Some(theirs) = cnf_has_raw_mouse(hwnd) {
+                            taken_back += 1;
+                            // SAFETY: the same registration as above, for our own live window.
+                            if unsafe { RegisterRawInputDevices(&rid, 1, size_of::<RAWINPUTDEVICE>() as u32) } != 0 {
+                                CNF_WINDOW.store(theirs, Ordering::Relaxed);
+                                tracing::info!("mouse aiming: the raw mouse input is back from CNF's controller window");
+                                continue;
+                            }
+                        }
                         if !raw_mouse_still_ours(hwnd) {
                             break;
                         }
@@ -1109,6 +1122,52 @@ fn window_class(hwnd: usize) -> String {
     // SAFETY: a plain query into a local buffer; a stale handle just fails (0).
     let n = unsafe { GetClassNameW(hwnd as *mut std::ffi::c_void, buf.as_mut_ptr(), buf.len() as i32) };
     String::from_utf16_lossy(&buf[..n.max(0) as usize])
+}
+
+/// How often the mouse is taken back from CNF before it is left to it: it registers once, as the title makes its input.
+const CNF_TAKES: u32 = 5;
+
+/// CNF's hidden window for controllers, when it has the mouse's raw input: for its own menu alone ([`clicks_to_cnf`]).
+fn cnf_has_raw_mouse(ours: *mut std::ffi::c_void) -> Option<usize> {
+    if !crate::modules::gameinput::launcher::cnf() {
+        return None;
+    }
+    match mouse_owner(&registered_raw_devices()?, ours) {
+        MouseOwner::Other(hwnd) if window_class(hwnd) == "GameInputDevices" => Some(hwnd),
+        _ => None,
+    }
+}
+
+/// CNF's window the mouse was taken back from; 0: none.
+static CNF_WINDOW: AtomicUsize = AtomicUsize::new(0);
+
+/// CNF's own menu takes its clicks and its wheel from the raw input (the pointer's place it asks Windows for): those go on
+/// to its window. Moves do not: there are a thousand a second, and it has no use for them.
+fn clicks_to_cnf(wparam: usize, lparam: isize) {
+    use windows_sys::Win32::UI::Input::{GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTHEADER, RID_INPUT, RIM_TYPEMOUSE};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_INPUT};
+    let window = CNF_WINDOW.load(Ordering::Relaxed);
+    if window == 0 {
+        return;
+    }
+    let mut buf = [0u64; 8];
+    let mut size = size_of_val(&buf) as u32;
+    // SAFETY: a buffer as large as a mouse's RAWINPUT (48 bytes on x64).
+    let read = unsafe {
+        GetRawInputData(lparam as HRAWINPUT, RID_INPUT, buf.as_mut_ptr().cast(), &mut size, size_of::<RAWINPUTHEADER>() as u32)
+    };
+    if read == u32::MAX || (read as usize) < size_of::<RAWINPUTHEADER>() {
+        return;
+    }
+    // SAFETY: aligned, and read in full for a mouse, whose input is looked at only then.
+    let clicked = unsafe {
+        let raw = &*(buf.as_ptr() as *const RAWINPUT);
+        raw.header.dwType == RIM_TYPEMOUSE && raw.data.mouse.Anonymous.Anonymous.usButtonFlags != 0
+    };
+    if clicked {
+        // SAFETY: CNF's own window and message; the input lives until this thread's default handler has had it, after this.
+        unsafe { SendMessageTimeoutW(window as *mut std::ffi::c_void, WM_INPUT, wparam, lparam, SMTO_ABORTIFHUNG, 50, std::ptr::null_mut()) };
+    }
 }
 
 /// Windows keeps one raw mouse target per process. Only stop the thread
@@ -2422,13 +2481,15 @@ fn menu_root(base: usize) -> u64 {
             return last;
         }
         let known = FOCUS_LISTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let mut any = false;
         let shown = known.iter().rev().find_map(|&(ctrl, widget)| {
-            let live = list_widget(base, ctrl) == Some(widget)
-                && focus_input_active(ctrl)
-                && shown_on_screen(base, widget);
+            let showing = list_widget(base, ctrl) == Some(widget) && shown_on_screen(base, widget);
+            any |= showing;
+            let live = showing && focus_input_active(ctrl);
             let root = live.then(|| top_root_widget(widget))?;
             (root != last && !menu_lists(base, root).is_empty()).then_some(root)
         });
+        NO_LIST.store(shown.is_none() && !any && last == 0, Ordering::Release);
         if let Some(root) = shown {
             MENU_ROOT.store(root, Ordering::Relaxed);
             return root;
@@ -2438,6 +2499,14 @@ fn menu_root(base: usize) -> u64 {
         }
     }
     last
+}
+
+/// What is on screen has no list at all (the start screen): a click has no row to be on.
+static NO_LIST: AtomicBool = AtomicBool::new(false);
+
+/// Whether a click counts wherever the cursor is, as there is no list it could miss a row of.
+pub(crate) fn nothing_to_hover() -> bool {
+    NO_LIST.load(Ordering::Acquire) && MENU_ROOT.load(Ordering::Relaxed) == 0
 }
 
 /// Since when (ms) the menu on screen has had no list known for it; 0 when it has, `u64::MAX` once logged.
@@ -3624,6 +3693,7 @@ fn forget_menu() {
     MENU_ROOT.store(0, Ordering::Relaxed);
     TAKEN_ROOT.store(0, Ordering::Relaxed);
     UNKNOWN_SINCE.store(0, Ordering::Relaxed);
+    NO_LIST.store(false, Ordering::Release);
     sides::set(0);
 }
 

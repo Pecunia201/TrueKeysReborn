@@ -157,6 +157,11 @@ pub(crate) fn add_icons(movie: &[u8], icons: &[NewIcon]) -> Result<(Vec<u8>, Vec
             _ => Err("the movie has no single ExportAssets, DoABC or SymbolClass tag"),
         }
     };
+    if [EXPORT_ASSETS, DO_ABC, SYMBOL_CLASS].into_iter().any(|code| only(code).is_err()) {
+        // Another launcher's own movie (CNF's): what it is made of, for the log.
+        let parts: Vec<(u16, usize)> = tags.iter().filter(|tag| !DEFINES.contains(&tag.code)).map(|tag| (tag.code, tag.body.len())).take(40).collect();
+        tracing::info!(bytes = movie.len(), tags = tags.len(), ?parts, "prompts: an icon movie of another make");
+    }
     let (export, abc_tag, symbols) = (only(EXPORT_ASSETS)?, only(DO_ABC)?, only(SYMBOL_CLASS)?);
     let body = |tag: &Tag| &movie[tag.body.clone()];
     let classes = named(body(symbols)).ok_or("the class table is cut short")?;

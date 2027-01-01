@@ -2,10 +2,12 @@
 //!
 //! Only on foot in play, with no weapon out, nothing carried and not aiming: a weapon's click is its shot, a bottle's its
 //! throw. A press begun as one is that until it is let go, so a gun taken out meanwhile does not fire. Not where the
-//! title shows a prompt of the right trigger, which is the left button's.
+//! title shows a prompt of the right trigger, which is the left button's: something beside the player that is used with it
+//! (a trash can) has the click, also with a drink in the hand.
 //!
 //! With something to eat or drink in the hand, and no weapon, the click is the key that does it (RB's, Q), held as long,
-//! and RB's prompt shows the left button ([`shows`]): the click is the whole key, whatever the prompt's action is.
+//! and RB's prompt shows the left button ([`shows`]): the click is the whole key, whatever the prompt's action is. The key
+//! itself is only the radio's then ([`drinks`]).
 
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
@@ -76,6 +78,13 @@ pub fn shows(sources: &[u32], none: u32, on: impl Fn(u64) -> bool) -> bool {
     free && sips
 }
 
+/// Who works RB (a key of it) while there is something to eat or drink in the hand: the click by itself, `Some(whether it
+/// does now)`, or `None`: the key, as ever (nothing in the hand, or a weapon in the other one, whose shot the click is).
+pub fn drinks() -> Option<bool> {
+    let clicks = KEY.load(Relaxed) != 0;
+    (clicks || SIPS.load(Relaxed) && FREE.load(Relaxed)).then_some(clicks)
+}
+
 /// Whether the left button is RT's, and the key of RB.
 fn keys(live: &crate::native_live::Live) -> (bool, u32) {
     (live.buttons.get(&RT).is_some_and(|keys| keys.contains(&LEFT_MOUSE)), crate::reborn::shop::plain(live.buttons.get(&RB)))
@@ -94,6 +103,15 @@ pub fn step(held: bool, free: bool, empty: bool) {
     // where that has no key to press.
     let (fires, sip_key) = crate::native_live::read(|live| keys(live));
     let sips = SIPS.load(Relaxed) && sip_key != 0;
+    // A thing beside the player asks for the button (a trash can): the click is the title's own, whatever is in the hand.
+    static THING: AtomicBool = AtomicBool::new(false);
+    if held && !was {
+        THING.store(free && crate::enter::thing_asked(), Relaxed);
+        said(free, sips, empty);
+    } else if !held && THING.swap(false, Relaxed) {
+        crate::enter::thing_done();
+    }
+    let free = free && !THING.load(Relaxed);
     FREE.store(free && fires && sip_key != 0, Relaxed);
     if held && !was {
         SIPPING.store(sips, Relaxed);
@@ -105,6 +123,15 @@ pub fn step(held: bool, free: bool, empty: bool) {
     if PRESS.swap(ours, Relaxed) != ours && ours {
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| tracing::info!("native input: a left click with no weapon in the hand is a punch, or a sip"));
+    }
+}
+
+/// The first clicks on foot with no weapon, in the log: what they were, and the prompts there were.
+fn said(free: bool, sips: bool, empty: bool) {
+    static SAID: AtomicU32 = AtomicU32::new(0);
+    if free && SAID.fetch_add(1, Relaxed) < 120 {
+        let (thing, may) = (crate::enter::thing_asked(), MAY.load(Relaxed));
+        tracing::info!(thing, sips, empty, may, prompts = %crate::enter::lately(), "native input: a left click on foot");
     }
 }
 
@@ -147,7 +174,7 @@ mod tests {
         note(|h| h == SIP);
         step(true, true, false);
         let q = 0x51;
-        assert_eq!(KEY.load(Relaxed), q);
+        assert_eq!((KEY.load(Relaxed), drinks()), (q, Some(true)));
         let prompt = [RB, 0xf000, 0x102c, 0xf000];
         assert!(shows(&prompt, 0xf000, |_| false));
         assert!(took(LEFT_MOUSE) && !presses(hashes()[1]), "no punch");
@@ -155,8 +182,13 @@ mod tests {
         step(true, true, true);
         assert!(!holds(q) && took(LEFT_MOUSE), "finished, the button still held: neither cover nor a punch");
         step(false, true, true);
+        assert_eq!(drinks(), None, "nothing in the hand: the key is cover's");
         note(|h| h == SIP);
+        step(false, true, true);
+        assert_eq!(drinks(), Some(false), "the key itself is no sip");
+        step(false, false, false);
         step(true, false, false);
+        assert_eq!(drinks(), None, "with a weapon it is the key's");
         assert!(!took(LEFT_MOUSE), "a weapon in the other hand: its shot");
         assert!(!shows(&prompt, 0xf000, |_| false), "so the prompt is the key's");
         step(false, false, false);

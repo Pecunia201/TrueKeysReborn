@@ -2,6 +2,27 @@
 
 Each version's section is the text of its release page.
 
+## 2.0.7
+
+**Works with CNF 2.0 now.** CNF has no `mods` folder, so the zip has a `CNF` folder for it: copy what is in it into CNF's `bin`
+folder. The [README](https://github.com/Pecunia201/TrueKeysReborn#cnf-20) has the steps. The mouse works in CNF's own menu too.
+
+- **Cash machines work with the mouse**, as the phone does: moving it goes over the buttons, a left click or `Enter` selects
+  beside `Space`, and the mouse wheel goes from one button to the next. Where an amount is chosen the wheel changes it. The
+  zoom there is the middle mouse button.
+- **Type an amount at a cash machine.** On its Withdraw and Deposit pages, type a number such as 500 and it goes there, up to
+  the most the machine allows.
+- **A left click uses a trash can** when its prompt shows, also with something in your hand, and doesn't punch.
+- **With food or a drink in your hand, `Q` opens the radio.** Eating and drinking is the left mouse button only, except with a
+  weapon in the other hand: there the click shoots, and `Q` is still the bite or sip.
+- **The mouse picture on the radio's list** is as big as the others, without a black circle around it.
+- **Choose the button pictures in the `F2` menu**, on its Settings tab: automatic, keyboard, Xbox or PlayStation. The game changes
+  at once. An Xbox or PlayStation choice now counts with the keyboard in use too.
+- **A left click starts the game** on the start screen, as its prompt shows.
+
+To update, close the game and replace `native_input.dll`; your keys stay. From 2.0.4 or older, see the
+[notes of 2.0.5](https://github.com/Pecunia201/TrueKeysReborn/releases/tag/v2.0.5) too: that one has the big changes.
+
 ## 2.0.6
 
 - **Prompts show the left mouse button where a left click selects**: lists, beds, shops, the menus, the weapon wheel, the vehicle

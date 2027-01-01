@@ -861,9 +861,10 @@ fn add_key_icons(movie: &[u8], glyphs: &HashMap<char, Glyph>) -> Result<Vec<u8>,
 }
 
 /// What goes behind the picture of a mouse button: its art is open between the buttons and about the wheel, and on
-/// something white (the dots of a fridge's list) it was one white shape.
+/// something white (the dots of a fridge's list) it was one white shape. On the radio's list it also covers the black
+/// disc the title has there, so that the mouse is what marks the row.
 fn behind(label: &str) -> Vec<Contour> {
-    if !matches!(label, "LMB" | "RMB" | "MMB") {
+    if !matches!(label, "LMB" | "RMB" | "MMB" | "M\u{2195}") {
         return Vec::new();
     }
     kenney::icon("mouse_behind").and_then(|layers| layers.into_iter().next()).map_or_else(Vec::new, |layer| layer.contours)
@@ -876,13 +877,14 @@ fn vertical_scroll_prompt_icon() -> Result<added::NewIcon, &'static str> {
 /// The icon `number`, no key's: the picture `name`, labelled `label`.
 fn both_ways_icon(name: &str, label: &str, number: u32) -> Result<added::NewIcon, &'static str> {
     let layers = kenney::icon(name).ok_or("missing picture of both ways")?;
+    let behind = behind(label);
     let (cap, label, label_colour) = vector_parts(label, &layers).ok_or("invalid picture of both ways")?;
     Ok(added::NewIcon {
         number,
         cap,
         label,
         label_colour,
-        behind: Vec::new(),
+        behind,
     })
 }
 
@@ -2061,7 +2063,7 @@ mod tests {
             let points = || shape.iter().flat_map(Contour::points);
             [points().map(|p| -p.x).max(), points().map(|p| p.x).max(), points().map(|p| -p.y).max(), points().map(|p| p.y).max()].map(Option::unwrap)
         };
-        for label in ["LMB", "RMB", "MMB"] {
+        for label in ["LMB", "RMB", "MMB", "M\u{2195}"] {
             let (cap, mark, _) = super::vector_parts_for_keys(&[label]).unwrap();
             let (mouse, back) = (bounds(&[cap, mark].concat()), bounds(&super::behind(label)));
             for (mouse, back) in mouse.into_iter().zip(back) {

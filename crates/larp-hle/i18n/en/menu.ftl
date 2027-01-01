@@ -570,6 +570,16 @@ set-aircraft-invert-about = On: pushing the mouse forward raises the nose. Off: 
 set-language = Language
 # Under it.
 set-language-about = The language of this menu. The game's own does not change.
+# Which pictures of buttons the game shows in its hints: a keyboard's keys or a controller's buttons.
+set-prompts = Button pictures
+# Under it.
+set-prompts-about = Whose buttons the game shows. Automatic: of what you used last.
+# The pictures of the device used last.
+choice-prompts-auto = Automatic
+choice-prompts-keys = Keyboard
+# Names of controllers.
+choice-prompts-xbox = Xbox
+choice-prompts-playstation = PlayStation
 
 ## The LAB tab
 

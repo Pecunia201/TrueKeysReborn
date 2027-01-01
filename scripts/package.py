@@ -46,7 +46,7 @@ def license_files(folder):
 
 
 def licenses():
-    """(name in the zip, file) of every licence text of what is linked into the DLL."""
+    """(name in the zip, file) of every licence text of what is linked into the DLLs."""
     out = []
     for name, folder in BUNDLED.items():
         files = license_files(folder)
@@ -59,7 +59,7 @@ def licenses():
         )
     )
     nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
-    todo = [p["id"] for p in meta["packages"] if p["name"] == "native-mod"]
+    todo = [p["id"] for p in meta["packages"] if p["name"] in ("native-mod", "cnf-starter")]
     linked = set()
     while todo:
         one = todo.pop()
@@ -96,6 +96,9 @@ def main():
     # Some crates' licence files are dated 1970, which a zip has no room for: they get its first date.
     with zipfile.ZipFile(player, "w", zipfile.ZIP_DEFLATED, compresslevel=9, strict_timestamps=False) as z:
         z.write(args.target_dir / "native_input.dll", "mods/native_input.dll")
+        # CNF has no mods folder of its own: all it needs, in one folder to copy into its bin.
+        z.write(args.target_dir / "native_input.dll", "CNF/mods/native_input.dll")
+        z.write(args.target_dir / "avrt.dll", "CNF/avrt.dll")
         for name in ["README.md", "CHANGELOG.md", "LICENSE", "docs/native-input-defaults.md", "docs/native-bindings.example.ini", "docs/native-input.example.ini"]:
             z.write(ROOT / name, name)
         for name, file in texts:

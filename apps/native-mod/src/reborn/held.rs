@@ -1,7 +1,7 @@
 //! What the mouse does while a key is held.
 //! - The radio on foot shares the cover key: a tap takes cover (once let go), held it opens the radio's menu. Only while
-//!   there is a radio to open (headphones on), not while aiming, nor with something to eat or drink in the hand: held,
-//!   the key is that to its end. Else the key is the cover's as ever.
+//!   there is a radio to open (headphones on), not while aiming. Else the key is the cover's as ever. With something to
+//!   eat or drink in the hand it is only the radio's: the left button does that ([`crate::punch`]).
 //! - The radio's menu, on foot and in a vehicle: the mouse sideways goes through the stations, up / down through the
 //!   menu's rows.
 //! - The character picker: a flick of the mouse to a side is the next character. The camera stays. A tap of its key is
@@ -96,13 +96,8 @@ static SWITCHING: AtomicBool = AtomicBool::new(false);
 
 pub fn note_active(on: impl Fn(u32) -> bool) {
     let [open, _, previous, next, ..] = *hashes();
-    MAY_OPEN.store(opens(on(open), on(SIP)), Relaxed);
+    MAY_OPEN.store(on(open), Relaxed);
     STATIONS.store(on(previous) || on(next), Relaxed);
-}
-
-/// Whether the shared key held is the radio.
-fn opens(radio: bool, sips: bool) -> bool {
-    radio && !sips
 }
 
 /// The key the radio on foot shares with the cover, if it does.
@@ -115,7 +110,8 @@ fn shared_key(live: &Live) -> Option<u32> {
 /// phone, the weapon wheel); `play`: the game has the mouse and the phone is away.
 pub fn step(live: &Live, foot: bool, play: bool) {
     let now = now_ms();
-    let down = play && shared_key(live).is_some_and(key_state);
+    // Not the click that presses it for a drink.
+    let down = play && shared_key(live).is_some_and(|vk| !crate::punch::holds(vk) && key_state(vk));
     {
         let mut key = lock(&KEY);
         key.away(play);
@@ -152,11 +148,19 @@ pub fn key(live: &Live, standin: Standin, vk: u32) -> Option<bool> {
         return Some(on);
     }
     let radio = standin.own && standin.action == hashes()[0];
+    if !radio && let Some(clicks) = drink_key(live, standin, vk, crate::punch::drinks()) {
+        return Some(clicks);
+    }
     if (!radio && standin.button != COVER) || shared_key(live) != Some(vk) {
         return None;
     }
     let key = *lock(&KEY);
     if radio { Some(key.held(now_ms())) } else { key.tapped(now_ms()) }
+}
+
+/// Whether `standin` hears a key of RB while there is a drink in the hand (`drinks`: [`crate::punch::drinks`]).
+fn drink_key(live: &Live, standin: Standin, vk: u32, drinks: Option<bool>) -> Option<bool> {
+    drinks.filter(|_| standin.button == COVER && live.buttons.get(&COVER).is_some_and(|keys| keys.contains(&vk)))
 }
 
 /// The picker's key held is the picker; tapped it is one of the minimap's.
@@ -212,7 +216,7 @@ pub fn radio(motion: Option<(i32, i32)>) -> [f32; 2] {
 
 #[cfg(test)]
 mod tests {
-    use super::{COVER, HOLD_MS, MINIMAP, NAMES, PRESS_MS, Shared, opens, picker_key, shared_key};
+    use super::{COVER, HOLD_MS, MINIMAP, NAMES, PRESS_MS, Shared, drink_key, picker_key, shared_key};
     use crate::native_input::{DEFAULT_BINDINGS, action_hash, pad_source};
     use crate::native_live::{Standin, parse};
 
@@ -235,14 +239,14 @@ mod tests {
     }
 
     #[test]
-    fn with_a_drink_in_the_hand_the_key_held_is_the_drinks() {
-        assert!(opens(true, false) && !opens(true, true) && !opens(false, false));
-        let mut key = Shared::new();
-        for now in [1000, 1000 + HOLD_MS, 9000] {
-            key.step(true, opens(true, true), now);
-            // `None`: as ever, so the controller's button is held as long as the key.
-            assert_eq!((key.held(now), key.tapped(now)), (false, None));
-        }
+    fn with_a_drink_in_the_hand_only_the_click_drinks() {
+        let live = parse(DEFAULT_BINDINGS, pad_source);
+        let q = u32::from(b'Q');
+        let sip = Standin { button: COVER, action: super::SIP, own: false };
+        let hears = |drinks| drink_key(&live, sip, q, drinks);
+        assert_eq!([Some(true), Some(false), None].map(hears), [Some(true), Some(false), None], "the click, Q, no drink");
+        let other = Standin { button: MINIMAP, action: 0, own: false };
+        assert_eq!((drink_key(&live, other, q, Some(false)), drink_key(&live, sip, 0x20, Some(false))), (None, None));
     }
 
     #[test]

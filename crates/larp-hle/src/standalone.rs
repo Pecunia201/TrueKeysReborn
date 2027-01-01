@@ -50,6 +50,8 @@ pub fn menu_key() -> u8 {
 
 /// The launcher's `GameInputCreate`, whose devices ours are made from.
 pub use crate::modules::gameinput::launcher::set_create as set_launcher_input;
+/// The launcher is CNF, whose input has fewer methods.
+pub use crate::modules::gameinput::launcher::set_cnf;
 /// Copies the launcher's input methods (after the title's import is ours).
 pub use crate::modules::gameinput::launcher::copy_methods as copy_launcher_methods;
 /// The title's pad in Darner's native version, which has no `GameInputCreate`.

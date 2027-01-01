@@ -375,6 +375,12 @@ set-aircraft-invert-about = 开：向前推鼠标会抬高机头。关：压低�
 
 set-language = 语言（Language）
 set-language-about = 此菜单的语言。游戏的语言不会改变。
+set-prompts = 按键图标
+set-prompts-about = 游戏显示哪种按键。自动：您最后使用的设备的按键。
+choice-prompts-auto = 自动
+choice-prompts-keys = 键盘
+choice-prompts-xbox = Xbox
+choice-prompts-playstation = PlayStation
 
 ## The LAB tab
 

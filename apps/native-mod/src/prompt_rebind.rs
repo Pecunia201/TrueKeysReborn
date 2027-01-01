@@ -282,6 +282,20 @@ unsafe extern "win64" fn walk(sources: usize, list: usize, flag: usize) -> usize
         unsafe { ((list + LIST_COUNT) as *mut i32).write(after + 1) };
         return (after + 1) as usize;
     }
+    // A cash machine: the middle button zooms, for the left one selects; the wheel scrolls, which had no picture.
+    if caps
+        && let Some(picture) = crate::enter::machine_picture(&set_sources(sources), crate::native_input::mapping_on)
+        && (0..LIST_ROOM).contains(&before)
+        && let Some(icon) = match picture {
+            crate::enter::MachinePicture::Zoom => larp_game::prompts::icon_for_key(0x04),
+            crate::enter::MachinePicture::Scroll => larp_game::prompts::has_vertical_move_icon().then_some(larp_game::prompts::VERTICAL_SCROLL_ICON),
+        }
+    {
+        icons[before as usize] = icon as i32;
+        // SAFETY: as above.
+        unsafe { ((list + LIST_COUNT) as *mut i32).write(before + 1) };
+        return (before + 1) as usize;
+    }
     if caps && let Some(icon) = left_select(&set_sources(sources)) && let Some(new_count) = swap(icons, before, after, icon as i32) {
         // SAFETY: as above.
         unsafe { ((list + LIST_COUNT) as *mut i32).write(new_count) };

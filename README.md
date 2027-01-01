@@ -1,7 +1,10 @@
 # TrueKeysReborn
 
 Native keyboard and mouse controls for one console build of a game that PC hosts can run. One file for your host's
-`mods` folder.
+`mods` folder, two for CNF.
+
+**Works with** [CNF 2.0](#cnf-20), [Darner](#darner), [Tequila](#tequila), [VODKA](#vodka),
+[LarpMoreBetter](#larpmorebetter-lmb) and [VIctory Bogdy](#victory-bogdy).
 
 > **Built on [JF PC Native Controls](https://git.gtahub.st/jfmmm/jf-pc-native-controls) by jfmmm.** Since 2.0.0, nearly
 > everything here is their work, and it is excellent. We added the radio and character switch by mouse and another way to
@@ -24,10 +27,34 @@ Native keyboard and mouse controls for one console build of a game that PC hosts
 press **Uninstall**. By hand in Darner: delete `radio-mouse.dll` from the `mods` folder.
 
 1. Download `TrueKeysReborn-<version>.zip` from [Releases](https://github.com/Pecunia201/TrueKeysReborn/releases).
-2. With the game closed, copy `native_input.dll` from the zip's `mods` folder into your host's `mods` folder (below).
+2. With the game closed, copy `native_input.dll` from the zip's `mods` folder into your host's `mods` folder (below). **CNF is
+   different:** see [CNF 2.0](#cnf-20).
 3. Start the game as usual.
 
 To update, replace the file; your keys stay. To take it out, delete it.
+
+### CNF 2.0
+
+CNF has no `mods` folder of its own, so it needs a second small file that loads the mod.
+
+1. Close the game.
+2. Open the `CNF` folder in the zip and copy everything in it, `avrt.dll` and the `mods` folder, into CNF's `bin` folder. That is
+   the one with `cnf.exe` in it.
+3. Start the game with `launch.cmd` as usual.
+
+It should look like this:
+
+```text
+bin\cnf.exe
+bin\avrt.dll
+bin\mods\native_input.dll
+```
+
+The mod's menu is on **F2**. CNF's own are on F10 and F11, and the mouse works there too. None of CNF's files is changed.
+
+To take it out, delete `avrt.dll` and `mods\native_input.dll`. If the mod doesn't start, `bin\TrueKeysReborn-cnf.log` says why.
+
+Made for CNF's build `ee424ca0e9`, which is in the name of its folder. A newer one may need an update of the mod.
 
 ### Darner
 
@@ -91,7 +118,7 @@ The `mods` folder is beside `victory-amd.exe`. Its Bogdy Menu is on F2 too, so g
 
 ### Another host
 
-It works only with a host that loads DLLs from a `mods` folder. Switch the host's own keyboard and mouse mode off. If your
+Apart from CNF, it works only with a host that loads DLLs from a `mods` folder. Switch the host's own keyboard and mouse mode off. If your
 host has no such folder, or you are on Linux, use
 [1.0.5](https://github.com/Pecunia201/TrueKeysReborn/releases/tag/v1.0.5).
 
@@ -99,8 +126,9 @@ host has no such folder, or you are on Linux, use
 
 | Host | |
 |---|---|
+| CNF 2.0, build `ee424ca0e9` | Played with this version |
 | Darner v2026.12.26.01 | Played with 2.0.1 |
-| Tequila v0.7.1, native version | Played with this version |
+| Tequila v0.7.1, native version | Played with 2.0.6 |
 | VODKA, LMB 0.5.1 and 0.8.0, VIctory Bogdy V2.5, LARP | Tested by the makers of JF PC Native Controls with theirs, not with this version |
 | Other hosts | Not tried |
 
@@ -118,7 +146,7 @@ These are a US keyboard's. On other layouts you start with the keys in the same 
 | `W` `A` `S` `D` | Move |
 | `Shift` / `Space` / `Ctrl` | Sprint / jump / crouch (dive while swimming) |
 | `E` / `F` | Interact / enter or leave a vehicle |
-| `Q` | Tap: cover. Hold with headphones on: [radio](#radio). With food or a drink in your hand: tap for a bite or sip, hold to finish it (left click does the same, unless you hold a weapon) |
+| `Q` | Tap: cover. Hold with headphones on: [radio](#radio). Food or a drink in your hand is the left mouse button's: tap for a bite or sip, hold to finish it (with a weapon in the other hand it's `Q`) |
 | Left `Alt` | Tap: minimap. Hold: character switch, flick the mouse to a side, or click the middle button, for the next one |
 | `C` / `V` | Look behind / first or third person |
 | `Z` | Tap: minimap. Hold: camera menu |
@@ -222,6 +250,9 @@ While a minigame uses the mouse, the camera stays still.
 The menu is on **F5** in Darner and Tequila, and **F2** elsewhere. Click a key, then press the new one. Right click removes a key. The + adds a
 second one. There are tabs for the mouse, for steering and for the menu's language.
 
+**Button pictures**, on the Settings tab, sets what the game's prompts show: your keys, Xbox or PlayStation buttons, or
+automatically those of what you used last.
+
 ### Another key for the menu
 
 Start the game once and close it. In the `mods` folder, open `native-input\native-input.ini` and change `MenuKey`, `F1` to `F24`.
@@ -234,7 +265,6 @@ They are in `mods\native-input`: `native-bindings.ini` has the keys, `bindings.i
 
 - Leave the game's **Aiming** and **Interact** settings on **Hold**. For press once to aim, use **Toggle aim** in the menu.
 - Don't combine it with another keyboard and mouse mod.
-- With food or a drink in your hand, `Q` doesn't open the radio.
 
 ## Known issues
 
@@ -251,7 +281,7 @@ On Windows, with [Rust](https://rustup.rs), the Visual Studio C++ build tools an
 
 ```powershell
 cargo test --locked --lib -p native-mod -p larp-hle
-cargo build --locked --release -p native-mod
+cargo build --locked --release -p native-mod -p cnf-starter
 python scripts/package.py
 ```
 
@@ -262,7 +292,7 @@ The packages are then in `dist`. GitHub does the same on each push ([build.yml](
 - **jfmmm**, for [JF PC Native Controls](https://git.gtahub.st/jfmmm/jf-pc-native-controls): this project is version 1.5.2 of it,
   with our changes. Ours are in `apps/native-mod/src/reborn`, and the places that call it.
 
-And, as JF PC Native Controls credits them:
+And, as JF PC Native Controls credits them (cnf-truekeys is our own addition):
 
 - **[VODKA](https://github.com/skuza-oss/vodka)** (a fork of `larp`): the crates under `crates`.
 - **Night6767**: the input engine, from NativeKeyboardandMouse build 22p, and its
@@ -271,6 +301,7 @@ And, as JF PC Native Controls credits them:
   of truekeys up to 1.0.5, and the phone's Glide mode began with its menu hover.
 - **meonline42**: the mouse in the menus ([VODKA PR 3860](https://github.com/skuza-oss/vodka/pull/3860)).
 - **TrustNo1**, for Darner: the hover that sets the focus at once.
+- **nevardasilva**, for [cnf-truekeys](https://github.com/nevardasilva/cnf-truekeys): the way into CNF.
 - **nicolasferreiraxn**: the prompt key icons and the minigames' action list.
 - **[Kenney](https://kenney.nl/assets/input-prompts)**: the keyboard and mouse pictures.
 

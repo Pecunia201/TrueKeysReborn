@@ -1,0 +1,30 @@
+[package]
+name = "cnf-starter"
+description = "Loads the mod under CNF, which has no mods folder of its own."
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "avrt"
+crate-type = ["cdylib"]
+# Nothing here runs without CNF.
+test = false
+doctest = false
+
+[dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+] }
+
+[lints]
+workspace = true

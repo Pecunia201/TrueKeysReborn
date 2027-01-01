@@ -974,6 +974,249 @@ unsafe extern "C" fn before_update(regs: *mut Regs) {
         roll(base, regs.rcx);
         refill(base, regs.rcx);
     }
+    if MACHINE.load(Ordering::Relaxed) && !OUT.load(Ordering::Relaxed) && regs.r8 & 1 != 0 {
+        machine(BASE.load(Ordering::Acquire), regs.rcx);
+    }
+}
+
+/// A cash machine's screen is up: made of the phone's parts, but of the title's world and not on the phone.
+static MACHINE: AtomicBool = AtomicBool::new(false);
+/// What its page is, for the mouse wheel ([`Page`]); 0: not known.
+static ON_PAGE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+/// The mouse's movement and the wheel's notches for it, and the notches that change the amount.
+static MOVED: Mutex<(i32, i32, i32)> = Mutex::new((0, 0, 0));
+static ADJUST: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+#[repr(u8)]
+pub enum Page {
+    /// Buttons: the wheel goes from one to the next.
+    Buttons = 1,
+    /// An amount to choose, and buttons below: the wheel changes it.
+    Amount,
+    /// One button, or none: the wheel scrolls what is above it.
+    Reading,
+}
+
+pub fn set_machine(on: bool) {
+    if MACHINE.swap(on, Ordering::Relaxed) != on {
+        ON_PAGE.store(0, Ordering::Relaxed);
+        ADJUST.store(0, Ordering::Relaxed);
+        AMOUNT.store(-1, Ordering::Relaxed);
+        *MOVED.lock().unwrap_or_else(PoisonError::into_inner) = (0, 0, 0);
+    }
+}
+
+/// The mouse moved at the machine, and its wheel turned (up is more than 0). Whether the wheel is the machine's.
+pub fn machine_moved((x, y): (i32, i32), notches: i32) -> bool {
+    let wheel = [Page::Buttons as u8, Page::Amount as u8].contains(&ON_PAGE.load(Ordering::Relaxed));
+    let mut moved = MOVED.lock().unwrap_or_else(PoisonError::into_inner);
+    *moved = (moved.0.saturating_add(x), moved.1.saturating_add(y), moved.2.saturating_add(if wheel { notches } else { 0 }));
+    wheel
+}
+
+/// The notches that change the amount, since the last call.
+pub fn machine_adjusts() -> i32 {
+    ADJUST.swap(0, Ordering::Relaxed)
+}
+
+/// The amount shown on the machine's page; -1: none, or not known.
+static AMOUNT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(-1);
+/// An amount typed is on its way: what changes it stays selected.
+static TYPING: AtomicBool = AtomicBool::new(false);
+/// A text on a page, and where its characters are (live, 2026-12-31).
+const TEXT: u64 = 0x061a_2c90;
+const TEXT_CHARS: u64 = 0x190;
+
+/// The amount the machine's page shows, if it is one to choose an amount on.
+pub fn machine_amount() -> Option<i64> {
+    let amount = AMOUNT.load(Ordering::Relaxed);
+    (amount >= 0 && ON_PAGE.load(Ordering::Relaxed) == Page::Amount as u8).then_some(amount)
+}
+
+/// Whether the page has an amount to choose.
+pub fn machine_has_amount() -> bool {
+    MACHINE.load(Ordering::Relaxed) && ON_PAGE.load(Ordering::Relaxed) == Page::Amount as u8
+}
+
+pub fn set_machine_typing(on: bool) {
+    TYPING.store(on, Ordering::Relaxed);
+}
+
+/// The number of a text that is an amount and nothing else ("$1,500").
+fn amount(text: &str) -> Option<i64> {
+    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    let rest = text.chars().all(|c| c.is_ascii_digit() || c.is_whitespace() || "$,.<>\u{a0}".contains(c));
+    (rest && (1..=12).contains(&digits.len())).then(|| digits.parse().ok()).flatten()
+}
+
+/// The texts on the page whose middle is in `place`.
+fn texts_in(base: usize, root: u64, place: [f32; 4]) -> Vec<String> {
+    let (mut all, mut left, mut looked) = (Vec::new(), vec![root], 0);
+    while let Some(w) = left.pop() {
+        looked += 1;
+        if looked > MOST_WIDGETS {
+            break;
+        }
+        if !visible(w) {
+            continue;
+        }
+        if class(base, w) == Some(TEXT)
+            // SAFETY: a widget shown now, on the thread of its screens, before their update.
+            && let Some(at) = unsafe { widget_bounds(base, w) }
+            && beside(centre(at), place) <= 0.0
+            && let Some(bytes) = copy::<32>(u64_at(w + TEXT_CHARS))
+        {
+            let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+            all.push(String::from_utf8_lossy(&bytes[..end]).into_owned());
+        }
+        left.extend(children(base, w));
+    }
+    all
+}
+
+/// Looks what amount the page shows; said in the log as it changes, for a while.
+fn read_amount(base: usize, root: u64, place: Option<[f32; 4]>) {
+    static SAID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    static LAST: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let texts = place.map(|place| texts_in(base, root, place)).unwrap_or_default();
+    let now = texts.iter().filter(|t| t.contains('$')).chain(&texts).find_map(|t| amount(t)).unwrap_or(-1);
+    AMOUNT.store(now, Ordering::Relaxed);
+    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    if *last != texts {
+        if SAID.fetch_add(1, Ordering::Relaxed) < 200 {
+            tracing::info!(now, ?texts, "cash machine: the amount");
+        }
+        *last = texts;
+    }
+}
+
+/// The unseen pointer over the machine's buttons, in their units.
+struct Machine {
+    at: Option<[f32; 2]>,
+    /// What it picked last.
+    item: u64,
+}
+
+fn page(places: &[[f32; 4]]) -> Page {
+    let high = |more: fn(f32, f32) -> f32, from: f32| places.iter().map(|p| p[3]).fold(from, more);
+    match places.len() {
+        0 | 1 => Page::Reading,
+        // The amount has its arrows below it, and is higher than a button.
+        _ if high(f32::max, 0.0) > 1.6 * high(f32::min, f32::INFINITY) => Page::Amount,
+        _ => Page::Buttons,
+    }
+}
+
+/// The next of `places` after `on`, up or down the page (a row from left to right); none past an end.
+fn next_place(places: &[[f32; 4]], on: usize, down: bool) -> Option<usize> {
+    let mut order: Vec<usize> = (0..places.len()).collect();
+    order.sort_by(|&a, &b| {
+        let row = (places[a][1] - places[b][1]).abs() < places[a][3].min(places[b][3]) * 0.5;
+        if row { places[a][0].total_cmp(&places[b][0]) } else { places[a][1].total_cmp(&places[b][1]) }
+    });
+    let at = order.iter().position(|&i| i == on)?;
+    order.get(if down { at + 1 } else { at.checked_sub(1)? }).copied()
+}
+
+impl Machine {
+    /// The mouse moved by (dx, dy), `counts` for a button: what it is on now.
+    fn step(&mut self, places: &[[f32; 4]], on: Option<usize>, (dx, dy): (i32, i32), counts: i32) -> Option<usize> {
+        let low = places.iter().map(|p| p[3]).fold(f32::INFINITY, f32::min);
+        let unit = low * 1.25 / counts.max(1) as f32;
+        let from = self.at.or_else(|| on.map(|i| centre(places[i]))).unwrap_or_else(|| centre(places[0]));
+        let ends = |axis: usize| {
+            let first = places.iter().map(|p| p[axis]).fold(f32::INFINITY, f32::min);
+            (first, places.iter().map(|p| p[axis] + p[axis + 2]).fold(first, f32::max))
+        };
+        let ((x0, x1), (y0, y1)) = (ends(0), ends(1));
+        // Buttons beside each other are several times as wide as high.
+        let at = [(from[0] + dx as f32 * unit * 2.0).clamp(x0, x1), (from[1] + dy as f32 * unit).clamp(y0, y1)];
+        self.at = Some(at);
+        let best = (0..places.len()).min_by(|&a, &b| beside(at, places[a]).total_cmp(&beside(at, places[b])))?;
+        // Between two it stays where it is.
+        let leaves = on.is_none_or(|i| beside(at, places[i]) > beside(at, places[best]) + low * 0.1);
+        leaves.then_some(best)
+    }
+}
+
+/// On the thread of `screens`, before their update: what the mouse is on at the machine is selected.
+fn machine(base: usize, screens: u64) {
+    static AT: Mutex<Machine> = Mutex::new(Machine { at: None, item: 0 });
+    let focus = state().focus.clone();
+    let Some(now) = selected(base, &focus).filter(|&w| on_screens(screens, w)) else { return };
+    let mut all: Vec<(u64, u64, [f32; 4])> = Vec::new();
+    for (controller, w) in lists(base, top(base, now), &focus) {
+        // SAFETY: a list shown now, on the thread of its screens, before their update.
+        for item in unsafe { items(base, w) } {
+            // SAFETY: as above.
+            if let Some(place) = unsafe { widget_bounds(base, item) }.filter(|_| !all.iter().any(|a| a.1 == item)) {
+                all.push((controller, item, place));
+            }
+        }
+    }
+    let places: Vec<[f32; 4]> = all.iter().map(|a| a.2).collect();
+    let page = page(&places);
+    let on = all.iter().position(|a| a.1 == now || inside(now, a.1));
+    if ON_PAGE.swap(page as u8, Ordering::Relaxed) != page as u8 {
+        tracing::info!(?page, ?on, ?places, "cash machine: a page");
+    }
+    let tallest = (0..places.len()).max_by(|&a, &b| places[a][3].total_cmp(&places[b][3]));
+    read_amount(base, top(base, now), tallest.filter(|_| page == Page::Amount).map(|i| places[i]));
+    let typing = page == Page::Amount && TYPING.load(Ordering::Relaxed);
+    let mut over = AT.lock().unwrap_or_else(PoisonError::into_inner);
+    // Another page, or the keys went on: from there.
+    if on.map(|i| all[i].1) != Some(over.item) {
+        (over.at, over.item) = (None, on.map_or(0, |i| all[i].1));
+    }
+    let (x, y, notches) = std::mem::take(&mut *MOVED.lock().unwrap_or_else(PoisonError::into_inner));
+    if all.is_empty() || (x, y, notches) == (0, 0, 0) && !typing {
+        return;
+    }
+    let to = if typing || notches != 0 && page == Page::Amount {
+        ADJUST.fetch_add(notches, Ordering::Relaxed);
+        tallest.filter(|&i| Some(i) != on)
+    } else if notches != 0 {
+        over.at = None;
+        let mut at = on;
+        for _ in 0..notches.abs().min(4) {
+            at = at.and_then(|i| next_place(&places, i, notches < 0)).or(at);
+        }
+        at.filter(|_| at != on)
+    } else {
+        over.step(&places, on, (x, y), super::phone_step())
+    };
+    let Some(to) = to.filter(|&to| Some(to) != on) else { return };
+    let (controller, item, place) = all[to];
+    if notches != 0 || typing {
+        over.at = Some(centre(place));
+    }
+    over.item = item;
+    drop(over);
+    // SAFETY: as in [`point`]: a list's controller with the input, on the thread of its screens, before their update.
+    unsafe {
+        let unselect: unsafe extern "C" fn(u64, u8) = std::mem::transmute(base + UNSELECT);
+        let leave: unsafe extern "C" fn(u64) = std::mem::transmute(base + LEAVE_LIST);
+        let mut left: Vec<u64> = Vec::new();
+        for &(other, w, _) in &all {
+            if other == controller {
+                if w != item {
+                    unselect(w, 1);
+                }
+            } else if !left.contains(&other) && (on.is_some_and(|i| all[i].0 == other) || u8_at(other + 0x1b1) != 0) {
+                left.push(other);
+                leave(other);
+            }
+        }
+        let nearest: unsafe extern "C" fn(u64, *const [f32; 2]) -> u8 = std::mem::transmute(base + SELECT_NEAREST);
+        SELECTING.store(true, Ordering::Relaxed);
+        if nested(base, holder_widget(controller), item) {
+            select(base, controller, item, true);
+        } else {
+            nearest(controller, &centre(place));
+        }
+        SELECTING.store(false, Ordering::Relaxed);
+    }
 }
 
 /// `w` is one of the widgets of `screens`.
@@ -2585,7 +2828,40 @@ pub(super) unsafe fn install(base: usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::{CONTROLLER, EDGE_SPEED, FLING, GONE_US, NEAR, NOTCH, OPENING_US, Over, Scroll, View, anew, beside, centre, edge_speed, glide, nearest_in, over_gap, selected, shift, stops, way, which_way};
+    use super::{CONTROLLER, EDGE_SPEED, FLING, GONE_US, NEAR, NOTCH, OPENING_US, Over, Machine, Page, Scroll, View, anew, beside, centre, edge_speed, glide, nearest_in, next_place, over_gap, page, selected, shift, stops, way, which_way};
+
+    /// The start page and the amount's, as on the player's pictures (2026-12-31).
+    const START: [[f32; 4]; 4] = [[620.0, 495.0, 592.0, 103.0], [620.0, 631.0, 592.0, 102.0], [620.0, 766.0, 592.0, 102.0], [620.0, 1091.0, 592.0, 101.0]];
+    const AMOUNT: [[f32; 4]; 3] = [[508.0, 365.0, 664.0, 262.0], [177.0, 906.0, 642.0, 110.0], [857.0, 906.0, 642.0, 110.0]];
+
+    #[test]
+    fn an_amount_is_a_number_and_nothing_else() {
+        assert_eq!(["$500", "$1,250", " 0 ", "$ 12.000"].map(super::amount), [Some(500), Some(1250), Some(0), Some(12000)]);
+        assert_eq!(["Balance: $500", "", "$", "A"].map(super::amount), [None; 4]);
+    }
+
+    #[test]
+    fn a_machines_wheel_goes_by_its_page() {
+        assert_eq!([page(&START), page(&AMOUNT), page(&START[3..]), page(&[])], [Page::Buttons, Page::Amount, Page::Reading, Page::Reading]);
+        assert_eq!([0, 1, 2, 3].map(|i| next_place(&START, i, true)), [Some(1), Some(2), Some(3), None]);
+        assert_eq!([0, 3].map(|i| next_place(&START, i, false)), [None, Some(2)]);
+        assert_eq!([0, 1, 2].map(|i| next_place(&AMOUNT, i, true)), [Some(1), Some(2), None]);
+    }
+
+    #[test]
+    fn the_mouse_reaches_every_button_of_a_machine() {
+        let go = |places: &[[f32; 4]], from: usize, (dx, dy): (i32, i32), n: usize| {
+            let (mut over, mut on) = (Machine { at: None, item: 0 }, from);
+            for _ in 0..n {
+                on = over.step(places, Some(on), (dx, dy), 100).unwrap_or(on);
+            }
+            on
+        };
+        assert_eq!([4, 12, 24, 60, 400].map(|n| go(&START, 0, (0, 10), n)), [0, 1, 2, 3, 3]);
+        assert_eq!((go(&START, 3, (0, -10), 400), go(&START, 1, (10, 0), 400)), (0, 1));
+        assert_eq!((go(&AMOUNT, 0, (-3, 10), 60), go(&AMOUNT, 0, (3, 10), 60)), (1, 2));
+        assert_eq!((go(&AMOUNT, 1, (10, 0), 60), go(&AMOUNT, 2, (-10, 0), 60), go(&AMOUNT, 2, (0, -10), 60)), (2, 1, 0));
+    }
 
     const LIST: [[f32; 4]; 3] = [[24.0, 211.0, 784.0, 176.0], [24.0, 83.0, 784.0, 176.0], [24.0, 339.0, 784.0, 176.0]];
 

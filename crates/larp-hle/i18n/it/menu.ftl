@@ -375,6 +375,12 @@ set-aircraft-invert-about = Sì: spingere il mouse in avanti alza il muso. No: l
 
 set-language = Lingua  (Language)
 set-language-about = La lingua di questo menu. Quella del gioco non cambia.
+set-prompts = Immagini dei pulsanti
+set-prompts-about = Quali pulsanti mostra il gioco. Automatico: quelli usati per ultimi.
+choice-prompts-auto = Automatico
+choice-prompts-keys = Tastiera
+choice-prompts-xbox = Xbox
+choice-prompts-playstation = PlayStation
 
 ## The LAB tab
 

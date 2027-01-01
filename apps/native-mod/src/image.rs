@@ -35,6 +35,8 @@ Turn it off first: the README.md of TrueKeysReborn says how, under \"Install\" (
 To play without TrueKeysReborn, take native_input.dll out of the mods folder.";
 
 static FOUND: AtomicBool = AtomicBool::new(false);
+/// The title was mapped by the launcher itself, not by Windows (CNF).
+static BY_HOST: AtomicBool = AtomicBool::new(false);
 
 /// `LDR_DLL_LOADED_NOTIFICATION_DATA`.
 #[repr(C)]
@@ -65,7 +67,8 @@ pub fn watch() {
         tracing::error!("LdrRegisterDllNotification failed: {status:#x}; the mod does nothing");
         return;
     }
-    let Some(base) = loaded_title() else {
+    let by_host = loaded_title().is_none();
+    let Some(base) = loaded_title().or_else(title_in_place) else {
         tracing::info!("waiting for the launcher to map the title");
         return;
     };
@@ -90,7 +93,12 @@ pub fn watch() {
         .collect();
     // SAFETY: only looked up.
     let program = unsafe { GetModuleHandleW(std::ptr::null()) } as usize == base;
-    if !taken.is_empty() && idle(program, crate::setup::launcher_keeps_its_own()) {
+    if by_host {
+        BY_HOST.store(true, Ordering::Release);
+        larp_hle::standalone::set_cnf();
+        // CNF maps the title by itself, and has nothing of a keyboard and mouse: what it changed there is not ours to judge.
+        tracing::info!(?taken, "the title is not one of Windows' modules (CNF)");
+    } else if !taken.is_empty() && idle(program, crate::setup::launcher_keeps_its_own()) {
         // SAFETY: the mapped title of this build; none of it has run.
         let back = unsafe { larp_hle::builtin::take_back(base) };
         tracing::info!("the launcher's own hooks are built into its program and idle: {back} places are the title's again");
@@ -135,6 +143,21 @@ fn loaded_title() -> Option<usize> {
     }
     modules.truncate(needed as usize / size_of::<usize>());
     modules.into_iter().map(|m| m as usize).find(|&base| timestamp(base) == Some(TIMESTAMP))
+}
+
+/// The title where it asks to be, mapped there by a launcher that does not leave it to Windows (CNF).
+fn title_in_place() -> Option<usize> {
+    use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_GUARD, PAGE_NOACCESS, VirtualQuery};
+    const PLACE: usize = 0x1_4000_0000;
+    // SAFETY: a plain query of our own memory.
+    let mapped = unsafe {
+        let mut about: MEMORY_BASIC_INFORMATION = std::mem::zeroed();
+        VirtualQuery(PLACE as *const c_void, &mut about, size_of::<MEMORY_BASIC_INFORMATION>()) != 0
+            && about.State == MEM_COMMIT
+            && about.Protect & (PAGE_GUARD | PAGE_NOACCESS) == 0
+            && about.RegionSize >= 0x1000
+    };
+    (mapped && timestamp(PLACE) == Some(TIMESTAMP)).then_some(PLACE)
 }
 
 unsafe extern "system" fn notified(reason: u32, data: *const Loaded, _: *mut c_void) {
@@ -193,6 +216,12 @@ fn mapped(base: usize) {
     unsafe {
         if let Some(image) = LoadedImage::attached(base) {
             crate::prompts::install(&image, BUILD);
+            if BY_HOST.load(Ordering::Acquire) {
+                match larp_game::prompts::hook::draw_from_titles_own(base) {
+                    Ok(()) => tracing::info!("prompts: drawn from the title's own icon movie, not CNF's"),
+                    Err(why) => tracing::warn!("prompts: {why}"),
+                }
+            }
         }
     }
     let slot = base + GAME_INPUT_SLOT;
@@ -273,7 +302,11 @@ fn put_input(slot: usize, launchers: usize) {
         }
         if read() == ours {
             tracing::info!("the title's input goes through the mod (the launcher's GameInputCreate is at {launchers:#x})");
-            larp_hle::standalone::copy_launcher_methods();
+            // CNF's input starts a thread and waits for it, which never runs while we hold the loader's lock (2027-01-01:
+            // the start stood still here). There it is made when the title first asks.
+            if !BY_HOST.load(Ordering::Acquire) {
+                larp_hle::standalone::copy_launcher_methods();
+            }
             crate::window::start();
             return;
         }

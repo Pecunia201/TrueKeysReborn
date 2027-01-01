@@ -1048,6 +1048,13 @@ fn clicks_and_keys_reach_the_files() {
     assert_ne!(label(), "Horn");
     click(back);
     assert_eq!((language().as_deref(), label().as_str()), (Some("en"), "Horn"));
+    // Whose buttons the prompts show, at once.
+    for (i, value) in [(1, "keys"), (2, "xbox"), (3, "playstation"), (0, "auto")] {
+        let r = choice_rect(PROMPTS, i, 4);
+        click((r.0 + 5.0, r.1 + 5.0));
+        assert_eq!((option("Prompts").as_str(), mnk::prompt_mode().as_str()), (value, value));
+    }
+    lock(&PANEL).as_mut().unwrap().scene.setting = LANG;
     for (key, tag) in [(RIGHT, "fr"), (LEFT, "en")] {
         poll(key, &[]);
         poll(0, &[]);

@@ -683,7 +683,8 @@ fn feed_movement() {
         values[1] = 0.0;
     }
     if front && let Some(way) = crate::enter::stick() {
-        values[1] = way;
+        // Up and down in a list; at a cash machine left and right.
+        values = [if way[0] == 0.0 { values[0] } else { way[0] }, if way[1] == 0.0 { values[1] } else { way[1] }];
     }
     static MEDITATION_LEFT: std::sync::Mutex<crate::native_meditation::Stick> = std::sync::Mutex::new(crate::native_meditation::Stick::new());
     {
@@ -3451,6 +3452,9 @@ fn feed_wheel() {
     // The phone camera and photo mode have a book's scroll action on, which took the mouse. It turns the camera there.
     // At a keypad it goes over the buttons ([`crate::keypad`]).
     let mode = if viewfinder() || crate::keypad::up() { None } else { mode };
+    if crate::enter::machine() {
+        larp_hle::mouselook::phone::machine_moved(larp_hle::native::mouse_delta(), 0);
+    }
     // Pool: the mouse is the cue's only while the aim button is held (the rest of the table, the
     // camera and the placement, is as ever).
     let pool = mode == Some(PointMode::Pool) && button_held(LT_SOURCE);
@@ -3621,7 +3625,7 @@ fn feed_wheel() {
     // A lockpick (position mode) or the top-down aim has the mouse as its stick: the camera stands still, as with a
     // controller (the title leaves the look on there, and the mouse nudged the view).
     let still = pointing && !reel && !wheel_key;
-    larp_hle::native::set_pointing(pointer || studio || phone || steer || delta_only || step || turn || reel || scroll || pool || putt || gym || rev || meditation || still || crate::keypad::up() || DIAL_ACTIVE.load(Ordering::Relaxed));
+    larp_hle::native::set_pointing(pointer || studio || phone || steer || delta_only || step || turn || reel || scroll || pool || putt || gym || rev || meditation || still || crate::enter::machine() || crate::keypad::up() || DIAL_ACTIVE.load(Ordering::Relaxed));
     let (x, y) = larp_hle::native::wheel(held).unwrap_or((0.0, 0.0));
     // Nothing here has the mouse: its counts turned the camera, and what takes it next must not start with them.
     // (A minigame's turned left stick takes them first.)
@@ -4326,7 +4330,9 @@ fn feed_menu_scroll() {
     if turns != 0 {
         THROTTLE_NOTCHES.fetch_add(std::mem::take(&mut notches).abs() * turns, Ordering::Relaxed);
     }
-    crate::enter::wheel(notches);
+    if crate::enter::wheel(notches) {
+        notches = 0;
+    }
     notches = crate::wheel_click::notches(notches);
     // In play too (the wheel's virtual keys drive whatever is bound to them there).
     let front = our_window_in_front();

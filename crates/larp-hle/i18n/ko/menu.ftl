@@ -375,6 +375,12 @@ set-aircraft-invert-about = 켜기: 마우스를 앞으로 밀면 기수가 올�
 
 set-language = 언어  (Language)
 set-language-about = 이 메뉴의 언어입니다. 게임의 언어는 바뀌지 않습니다.
+set-prompts = 버튼 그림
+set-prompts-about = 게임에 표시되는 버튼입니다. 자동: 마지막에 사용한 기기의 버튼.
+choice-prompts-auto = 자동
+choice-prompts-keys = 키보드
+choice-prompts-xbox = Xbox
+choice-prompts-playstation = PlayStation
 
 ## The LAB tab
 

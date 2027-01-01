@@ -23,6 +23,7 @@
 
 #![cfg(windows)]
 
+mod amount;
 mod analog_sdk;
 mod item_use;
 mod migrate;

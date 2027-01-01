@@ -86,6 +86,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "cnf-starter"
+version = "1.0.0"
+dependencies = [
+ "windows-sys",
+]
+
+[[package]]
 name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -528,7 +535,7 @@ dependencies = [
 
 [[package]]
 name = "native-mod"
-version = "2.0.6"
+version = "2.0.7"
 dependencies = [
  "larp-core",
  "larp-game",

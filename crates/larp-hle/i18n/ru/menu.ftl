@@ -375,6 +375,12 @@ set-aircraft-invert-about = Вкл.: мышь вперёд поднимает н
 
 set-language = Язык  (Language)
 set-language-about = Язык этого меню. Язык игры не меняется.
+set-prompts = Картинки кнопок
+set-prompts-about = Чьи кнопки показывает игра. Авто: того, чем вы пользовались последним.
+choice-prompts-auto = Авто
+choice-prompts-keys = Клавиатура
+choice-prompts-xbox = Xbox
+choice-prompts-playstation = PlayStation
 
 ## The LAB tab
 

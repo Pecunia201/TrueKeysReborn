@@ -375,6 +375,12 @@ set-aircraft-invert-about = Wł.: pchnięcie myszy do przodu podnosi nos. Wył.:
 
 set-language = Język  (Language)
 set-language-about = Język tego menu. Język gry się nie zmienia.
+set-prompts = Obrazki przycisków
+set-prompts-about = Czyje przyciski pokazuje gra. Automatycznie: ostatnio używanego urządzenia.
+choice-prompts-auto = Automatycznie
+choice-prompts-keys = Klawiatura
+choice-prompts-xbox = Xbox
+choice-prompts-playstation = PlayStation
 
 ## The LAB tab
 

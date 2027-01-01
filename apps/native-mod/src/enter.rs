@@ -6,6 +6,9 @@
 //! right trigger, which is the left mouse button's. So does a bed's alarm, which has the camera on beside its list.
 //! The select button's prompt shows the left button there ([`shows`]).
 //!
+//! A cash machine is made of the phone's parts, and the mouse picks its buttons as on the phone (`larp_hle`'s `phone`): the
+//! left button selects, and what it was for there, the zoom, is the middle one's.
+//!
 //! The phone has its own ([`crate::native_input`]), and so has a keypad ([`crate::keypad`]).
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering::Relaxed};
@@ -28,6 +31,12 @@ const NOTCHES: i32 = 4;
 /// Since when a scene asks with the attack off (0: it does not), and when a prompt of A and of the left button was last drawn.
 static SINCE: AtomicU64 = AtomicU64::new(0);
 static DRAWN: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+/// When a prompt of RT for a thing beside the player (a trash can) was drawn, and not clicked since.
+static THING: AtomicU64 = AtomicU64::new(0);
+/// It is drawn as it comes up and not again while it stays (live, 2026-12-31): asked for this long (ms).
+const THING_MS: u64 = 12_000;
+/// The last prompts drawn, for the log.
+static LATELY: Mutex<Vec<(Vec<u32>, u64)>> = Mutex::new(Vec::new());
 /// Nothing else has the left button now.
 static FREE: AtomicBool = AtomicBool::new(false);
 /// The mappings of the actions that tell ([`TELLS`]), from the scan: read as a prompt is drawn, which may be before the next.
@@ -41,16 +50,54 @@ static MENU_LIST: AtomicBool = AtomicBool::new(false);
 /// The list is a bed's alarm: from the mapping scan.
 static ALARM: AtomicBool = AtomicBool::new(false);
 static PUSH: AtomicI32 = AtomicI32::new(0);
+/// The list is a cash machine's: from the mapping scan; and it has the mouse now.
+static MACHINE: AtomicBool = AtomicBool::new(false);
+static AT_MACHINE: AtomicBool = AtomicBool::new(false);
+/// The key of the zoom there while the middle button is held, if that is the left button, and else 0.
+static ZOOM: AtomicU32 = AtomicU32::new(0);
 static NOTCH: Mutex<Notch> = Mutex::new(Notch { left: 0, way: 0, at: 0 });
 
 /// A prompt is drawn, with these sources; `left`: it shows the left mouse button.
 pub fn drawn(sources: &[u32], left: bool) {
     let now = crate::reborn::now_ms();
+    if is_thing(sources) {
+        THING.store(now, Relaxed);
+    }
+    if !sources.is_empty() {
+        let mut lately = LATELY.lock().unwrap_or_else(PoisonError::into_inner);
+        lately.retain(|(of, _)| of != sources);
+        lately.push((sources.to_vec(), now));
+        if lately.len() > 6 {
+            lately.remove(0);
+        }
+    }
     for (at, is) in DRAWN.iter().zip([sources.contains(&A), left || sources.contains(&RT)]) {
         if is {
             at.store(now, Relaxed);
         }
     }
+}
+
+/// A prompt of RT for a thing beside the player has a second source, the mouse's own; the attack's has none.
+fn is_thing(sources: &[u32]) -> bool {
+    sources.first() == Some(&RT) && sources.get(2).is_some_and(|&of| of != crate::native_input::NO_SOURCE)
+}
+
+/// Whether the title asks for the left button for a thing beside the player: neither a punch nor a sip.
+pub fn thing_asked() -> bool {
+    let at = THING.load(Relaxed);
+    at != 0 && crate::reborn::now_ms().saturating_sub(at) < THING_MS
+}
+
+/// The click was for it.
+pub fn thing_done() {
+    THING.store(0, Relaxed);
+}
+
+/// The prompts drawn last and how long ago (ms), for the log.
+pub fn lately() -> String {
+    let now = crate::reborn::now_ms();
+    LATELY.lock().unwrap_or_else(PoisonError::into_inner).iter().map(|(of, at)| format!("{of:x?} {}", now.saturating_sub(*at))).collect::<Vec<_>>().join(", ")
 }
 
 /// Whether a prompt of the left button's own was drawn lately.
@@ -86,11 +133,24 @@ impl Notch {
     }
 }
 
-/// The mouse wheel turned.
-pub fn wheel(notches: i32) {
+/// The mouse wheel turned. Whether that was a cash machine's.
+pub fn wheel(notches: i32) -> bool {
+    if AT_MACHINE.load(Relaxed) {
+        TURNED.store(notches != 0, Relaxed);
+        return notches != 0 && larp_hle::mouselook::phone::machine_moved((0, 0), notches);
+    }
     if LIST.load(Relaxed) && notches != 0 {
         NOTCH.lock().unwrap_or_else(PoisonError::into_inner).add(notches);
     }
+    false
+}
+
+/// The wheel turned at a cash machine since the last frame.
+static TURNED: AtomicBool = AtomicBool::new(false);
+
+/// A cash machine has the mouse.
+pub fn machine() -> bool {
+    AT_MACHINE.load(Relaxed)
 }
 
 /// A list a click selects in is up.
@@ -101,21 +161,41 @@ pub fn click(held: bool, free: bool) {
     static PRESS: Mutex<Press> = Mutex::new(Press { was: false, ours: None });
     let since = SINCE.load(Relaxed);
     let bed = ALARM.load(Relaxed);
-    let list = free && clickable(since, [0, 1].map(|n| DRAWN[n].load(Relaxed)));
+    // The machine's prompt of the left button is the zoom's.
+    let machine = free && since != 0 && MACHINE.load(Relaxed);
+    if AT_MACHINE.swap(machine, Relaxed) != machine {
+        tracing::info!(on = machine, "native input: a cash machine: the mouse picks its buttons");
+    }
+    larp_hle::mouselook::phone::set_machine(machine);
+    // SAFETY: a plain query.
+    let zoom = machine && crate::native_input::our_window_in_front() && unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(0x04) } < 0;
+    ZOOM.store(if zoom && zoom_is_left() { LEFT_MOUSE } else { 0 }, Relaxed);
+    let list = machine || free && clickable(since, [0, 1].map(|n| DRAWN[n].load(Relaxed)));
     FREE.store(free, Relaxed);
     if LIST.swap(list, Relaxed) != list && list {
         tracing::info!("native input: a list or a question of the title's: the left button selects, the mouse wheel goes through it");
     }
-    let now = PRESS.lock().unwrap_or_else(PoisonError::into_inner).step(list.then_some(if MENU_LIST.load(Relaxed) { Place::Menu } else { Place::Question }), held);
+    let front = crate::native_input::our_window_in_front();
+    // SAFETY: a plain query.
+    let down = |vk: u32| unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(vk as i32) } < 0;
+    let hand = TURNED.swap(false, Relaxed) || [0x25, 0x26, 0x27, 0x28, 0x41, 0x44, 0x57, 0x53, 0x20].into_iter().any(down);
+    let typed = crate::amount::step(machine && front && larp_hle::mouselook::phone::machine_has_amount(), down, hand);
+    // Not before the typed amount is there: it would be another that is taken.
+    let typing = crate::amount::busy();
+    let now = PRESS.lock().unwrap_or_else(PoisonError::into_inner).step((list && !typing).then_some(if MENU_LIST.load(Relaxed) { Place::Menu } else { Place::Question }), held);
     // Ours to its end: what comes after the choice does not hear it (a punch).
-    CLICK.store(held && (now.is_some() || CLICK.load(Relaxed)), Relaxed);
+    CLICK.store(held && (now.is_some() || typing || CLICK.load(Relaxed)), Relaxed);
     CLICKS.store(now.map_or(0, |place| native_live::read(|live| key_of(live, place))), Relaxed);
     let way = {
         let mut notch = NOTCH.lock().unwrap_or_else(PoisonError::into_inner);
         if !list {
             *notch = Notch { left: 0, way: 0, at: 0 };
         }
-        notch.step(crate::reborn::now_ms())
+        if machine {
+            notch.add(larp_hle::mouselook::phone::machine_adjusts());
+        }
+        let notch = notch.step(crate::reborn::now_ms());
+        if typed != 0 { typed } else { notch }
     };
     // A menu's list goes by the stick, as with W and S (the player, 2026-12-30); a scene's and the alarm by the D-pad.
     let menu = MENU_LIST.load(Relaxed) && !bed;
@@ -123,14 +203,41 @@ pub fn click(held: bool, free: bool) {
     PUSH.store(if menu { way } else { 0 }, Relaxed);
 }
 
-/// The mouse wheel's push of the left stick in a menu's list (down is +), if there is one now.
-pub fn stick() -> Option<f32> {
-    Some(PUSH.load(Relaxed)).filter(|&way| way != 0).map(|way| -way as f32)
+/// The mouse wheel's push of the left stick, if there is one now: in a menu's list up and down (down is +), at a cash
+/// machine an amount up (right) and down (left), as W A S D do there.
+pub fn stick() -> Option<[f32; 2]> {
+    let way = PUSH.load(Relaxed) as f32;
+    (way != 0.0).then_some(if machine() { [way, 0.0] } else { [0.0, -way] })
+}
+
+/// The right trigger is the left mouse button in the file.
+fn zoom_is_left() -> bool {
+    native_live::read(|live| live.buttons.get(&RT).is_some_and(|keys| keys.contains(&LEFT_MOUSE)))
+}
+
+/// A cash machine's prompt, drawn now with these sources: the picture it is to show. `is_on`: whether a mapping is.
+pub fn machine_picture(sources: &[u32], is_on: impl Fn(u64) -> bool) -> Option<MachinePicture> {
+    /// The right stick up and down.
+    const SCROLLS: u32 = 0x2005;
+    let picture = match sources.first() {
+        Some(&RT) => MachinePicture::Zoom,
+        Some(&SCROLLS) => MachinePicture::Scroll,
+        _ => return None,
+    };
+    let mappings = MAPPINGS.lock().unwrap_or_else(PoisonError::into_inner);
+    let machine = asked(|action| mappings.iter().any(|&(of, at)| of == action && is_on(at))).machine;
+    (machine && FREE.load(Relaxed) && (picture == MachinePicture::Scroll || zoom_is_left())).then_some(picture)
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum MachinePicture {
+    Zoom,
+    Scroll,
 }
 
 /// Whether the press of `vk` is the list's: nothing else hears it.
 pub fn took(vk: u32) -> bool {
-    vk & 0xff == LEFT_MOUSE && CLICK.load(Relaxed)
+    vk & 0xff == LEFT_MOUSE && CLICK.load(Relaxed) || vk & 0xff == 0x04 && machine()
 }
 
 /// A scene asks for its A press (from the mapping scan).
@@ -177,13 +284,13 @@ fn key_of(live: &Live, place: Place) -> u32 {
 }
 
 /// The actions that tell a question or a list; the last three are the attacks.
-const TELLS: [&str; 10] = [
+const TELLS: [&str; 12] = [
     "INPUT_SCRIPT_RDOWN", "INPUT_GAME_MENU_ACCEPT", "INPUT_GAME_MENU_UP", "INPUT_CELLPHONE_ZOOM", "INPUT_LOOK_LR", "INPUT_AMBIENT_INFO_INSPECT",
-    "INPUT_GAME_MENU_STICK_UP", "INPUT_ATTACK", "INPUT_MELEE_ATTACK", "INPUT_VEH_ATTACK",
+    "INPUT_GAME_MENU_STICK_UP", "INPUT_INSPECT_ZOOM", "INPUT_GAME_MENU_EXTRA_OPTION", "INPUT_ATTACK", "INPUT_MELEE_ATTACK", "INPUT_VEH_ATTACK",
 ];
 
-fn tells() -> &'static [u32; 10] {
-    static H: OnceLock<[u32; 10]> = OnceLock::new();
+fn tells() -> &'static [u32; 12] {
+    static H: OnceLock<[u32; 12]> = OnceLock::new();
     H.get_or_init(|| TELLS.map(action_hash))
 }
 
@@ -200,27 +307,31 @@ pub fn note_mappings(mappings: Vec<(u32, u64)>) {
 struct Asked {
     menu: bool,
     bed: bool,
+    machine: bool,
     asks: bool,
 }
 
 fn asked(on: impl Fn(u32) -> bool) -> Asked {
-    let [question, accept, up, phone, look, inspect, stick, ..] = *tells();
+    let [question, accept, up, phone, look, inspect, stick, zoom, extra, ..] = *tells();
     // A fridge's list (live, 2026-12-30): a menu's actions and next to nothing else. The phone's are those too.
     let list = on(accept) && on(up) && !on(phone);
     // A bed's alarm (live, 2026-12-31): 18 actions, with the camera's and without the menu's stick.
     let bed = list && on(look) && on(inspect) && !on(stick);
-    let menu = list && !on(look) || bed;
-    Asked { menu, bed, asks: on(question) || menu }
+    // A cash machine (live, 2026-12-31): 27 actions, its zoom among them.
+    let machine = list && on(look) && !on(inspect) && on(stick) && on(zoom) && on(extra);
+    let menu = list && !on(look) || bed || machine;
+    Asked { menu, bed, machine, asks: on(question) || menu }
 }
 
 fn attacks(on: impl Fn(u32) -> bool) -> bool {
-    tells()[7..].iter().any(|&a| on(a))
+    tells()[9..].iter().any(|&a| on(a))
 }
 
 /// From the mapping scan: `on`, whether an action is.
 pub fn note(on: impl Fn(u32) -> bool) {
     let now = asked(&on);
     ALARM.store(now.bed, Relaxed);
+    MACHINE.store(now.machine, Relaxed);
     MENU_LIST.store(now.menu, Relaxed);
     ASKS.store(now.asks, Relaxed);
     if !now.asks || attacks(&on) {
@@ -235,13 +346,14 @@ pub fn shows(is_on: impl Fn(u64) -> bool) -> bool {
     let mappings = MAPPINGS.lock().unwrap_or_else(PoisonError::into_inner);
     let on = |action: u32| mappings.iter().any(|&(of, at)| of == action && is_on(at));
     let left = DRAWN[1].load(Relaxed);
-    FREE.load(Relaxed) && (left == 0 || left + EARLY_MS.1 < crate::reborn::now_ms()) && asked(on).asks && !attacks(on)
+    let now = asked(on);
+    FREE.load(Relaxed) && (now.machine || left == 0 || left + EARLY_MS.1 < crate::reborn::now_ms()) && now.asks && !attacks(on)
 }
 
 /// Each frame, before any key is fed. `held`: Enter is, in front; `menu`: a menu of the title's, a script's or a shop's.
 pub fn step(held: bool, phone: bool, menu: bool, wheel: bool) {
     static PRESS: Mutex<Press> = Mutex::new(Press { was: false, ours: None });
-    let place = if phone || crate::keypad::up() {
+    let place = if phone || crate::keypad::up() || crate::amount::busy() {
         None
     } else if crate::vehicle_menu::up() {
         Some(Place::VehicleMenu)
@@ -261,7 +373,7 @@ pub fn held() -> bool {
 
 /// Whether Enter or a click presses the key `vk` now.
 pub fn presses(vk: u32) -> bool {
-    vk != 0 && [&KEY, &CLICKS].iter().any(|key| vk == key.load(Relaxed))
+    vk != 0 && [&KEY, &CLICKS, &ZOOM].iter().any(|key| vk == key.load(Relaxed))
 }
 
 #[cfg(test)]
@@ -294,9 +406,12 @@ mod tests {
             asked(|h| on.contains(&h))
         };
         let list = ["INPUT_GAME_MENU_ACCEPT", "INPUT_GAME_MENU_UP"];
-        assert_eq!(asks(&list), Asked { menu: true, bed: false, asks: true });
-        assert_eq!(asks(&[&list[..], &["INPUT_LOOK_LR", "INPUT_AMBIENT_INFO_INSPECT"]].concat()), Asked { menu: true, bed: true, asks: true });
-        assert_eq!(asks(&["INPUT_SCRIPT_RDOWN"]), Asked { menu: false, bed: false, asks: true });
+        assert_eq!(asks(&list), Asked { menu: true, asks: true, ..Asked::default() });
+        let machine = [&list[..], &["INPUT_LOOK_LR", "INPUT_GAME_MENU_STICK_UP", "INPUT_INSPECT_ZOOM", "INPUT_GAME_MENU_EXTRA_OPTION"]].concat();
+        assert_eq!(asks(&machine), Asked { menu: true, machine: true, asks: true, ..Asked::default() });
+        assert_eq!(asks(&[&machine[..], &["INPUT_AMBIENT_INFO_INSPECT"]].concat()), Asked::default(), "as it opens");
+        assert_eq!(asks(&[&list[..], &["INPUT_LOOK_LR", "INPUT_AMBIENT_INFO_INSPECT"]].concat()), Asked { menu: true, bed: true, asks: true, ..Asked::default() });
+        assert_eq!(asks(&["INPUT_SCRIPT_RDOWN"]), Asked { asks: true, ..Asked::default() });
         for extra in ["INPUT_LOOK_LR", "INPUT_CELLPHONE_ZOOM"] {
             assert_eq!(asks(&[&list[..], &[extra]].concat()), Asked::default(), "{extra}");
         }

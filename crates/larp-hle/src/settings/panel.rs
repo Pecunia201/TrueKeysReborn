@@ -196,6 +196,9 @@ fn language_arrows(tab: usize) -> [Rect; 2] {
 
 /// Where any other setting begins on its tab.
 fn setting_top(i: usize) -> f32 {
+    if i == PROMPTS {
+        return SETTINGS_TOP + 10.0 + ROW_OF_SETTING;
+    }
     let heads = GROUPS.iter().filter(|g| tab_of(g.0) == tab_of(i) && row_of(g.0) <= row_of(i)).count();
     let banner = if tab_of(i) == LAB_TAB { LAB_BANNER } else { 0.0 };
     SETTINGS_TOP + 10.0 + banner + ROW_OF_SETTING * row_of(i) as f32 + HEAD_OF_GROUP * heads as f32
@@ -228,6 +231,9 @@ fn row_of(setting: usize) -> usize {
         // Under the phone's on their page; on its own tab it is alone.
         return row_of(OPACITY) + 1;
     }
+    if setting == PROMPTS {
+        return row_of(LANG) + 1;
+    }
     if setting == WHEEL_KEYS {
         return ROWS.len();
     }
@@ -236,7 +242,7 @@ fn row_of(setting: usize) -> usize {
 
 /// The tab setting `s` is on.
 fn tab_of(s: usize) -> usize {
-    if s == LANG {
+    if s == LANG || s == PROMPTS {
         MENU_TAB
     } else if s == WHEEL_KEYS {
         1
@@ -259,7 +265,7 @@ fn settings_of(tab: usize) -> impl Iterator<Item = usize> + Clone {
         _ => (0..STEER, false),
     };
     let wheel = !matches!(tab, 2 | MENU_TAB | LAB_TAB | PHONE_PAGE);
-    these.chain(language.then_some(LANG)).chain(wheel.then_some(WHEEL_KEYS))
+    these.chain(language.then_some(LANG)).chain(wheel.then_some(WHEEL_KEYS)).chain((tab == MENU_TAB).then_some(PROMPTS))
 }
 /// The settings scroll between here and the footer.
 const SETTINGS_TOP: f32 = 100.0;
@@ -386,7 +392,7 @@ impl Line {
     }
 }
 
-const SETTINGS: usize = 41;
+const SETTINGS: usize = 42;
 /// The LAB tab's first.
 const LAB: usize = GAS;
 /// Analog keyboards (issue #26): key travel as the stick, the gas, the brake and the steering.
@@ -396,6 +402,8 @@ const LANG: usize = 39;
 /// What goes through a slice's items in the weapon wheel: Q and E, or the mouse wheel (`binds::set_wheel_scrolls`).
 /// Last on the mouse's tab.
 const WHEEL_KEYS: usize = 40;
+/// Whose buttons the game's prompts show ([`mnk::PromptMode`]). Under the menu's language on its tab.
+const PROMPTS: usize = 41;
 const DOT: usize = 5;
 const MODE: usize = 6;
 const INVERT: usize = 7;
@@ -453,6 +461,8 @@ const fn choices(setting: usize) -> &'static [&'static str] {
         DOT => &[""; DOTS.len()],
         INVERT | AIM_TOGGLE | INTERACT_TOGGLE | 18 | 23 | 28 | 12 | 15 | 19 | 24 | 29 | 30 | 31 | ANALOG => &["choice-off", "choice-on"],
         WHEEL_KEYS => &["choice-items-keys", "choice-items-scroll"],
+        // In the order of `mnk::PromptMode::ALL`.
+        PROMPTS => &["choice-prompts-auto", "choice-prompts-keys", "choice-prompts-xbox", "choice-prompts-playstation"],
         10 | 13 | 16 | 20 | 25 => &["choice-mouse-camera", "choice-mouse-vehicle"],
         22 | 27 => &["choice-roll", "choice-yaw"],
         _ => &[],
@@ -1246,6 +1256,7 @@ impl Panel {
         chosen[ANALOG] = usize::from(mnk::lab_analog());
         // Neither, with keys of the player's own.
         chosen[WHEEL_KEYS] = if self.scene.tab == PHONE_PAGE { 0 } else { binds::wheel_scrolls().map_or(2, usize::from) };
+        chosen[PROMPTS] = mnk::PromptMode::ALL.iter().position(|&m| m == mnk::prompt_mode()).unwrap_or(0);
         let gas = mnk::throttle();
         for (n, on) in [(GAS, gas.on), (GAS + 1, gas.remember)] {
             chosen[n] = usize::from(on);
@@ -1844,6 +1855,7 @@ impl Panel {
             (INTERACT_TOGGLE, i) => mnk::set_interact_toggle(i == 1),
             (ANALOG, i) => mnk::set_lab_analog(i == 1),
             (WHEEL_KEYS, i) => binds::set_wheel_scrolls(i == 1),
+            (PROMPTS, i) if i < 4 => mnk::set_prompt_mode(mnk::PromptMode::ALL[i]),
             _ => return,
         };
         self.saved(done.map(|_| tr!("note-saved")));

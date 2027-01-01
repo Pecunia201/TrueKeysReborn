@@ -143,9 +143,10 @@ fn log_choice(style: Option<Style>) {
     }
 }
 
-/// Whether the icon movie the title last loaded shows key caps.
+/// Whether the icon movie the title last loaded shows key caps, or they were chosen since.
 pub fn showing_key_caps() -> bool {
-    LOGGED.load(Ordering::Relaxed) == choice_code(Some(Style::KeyCaps))
+    let loaded = LOGGED.load(Ordering::Relaxed);
+    loaded == choice_code(Some(Style::KeyCaps)) || (loaded != u8::MAX && pick() == Some(Style::KeyCaps))
 }
 
 /// Warnings logged once each, however often their cause comes back.
@@ -296,6 +297,61 @@ pub unsafe fn install(
         tracing::warn!(%error, "prompts: icons on screen change look only when the icon movie loads again");
     }
     Ok(())
+}
+
+/// The title's function that puts a movie in the store, which CNF has as its own (1.0.2.1).
+const PLACE_MOVIE: usize = 0x403_3bd0;
+/// What that place held: a jump to CNF's function.
+static PLACED: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    /// The movie file this thread is putting in the store, as the title has it: its address and length.
+    static TITLES_OWN: std::cell::Cell<Option<(usize, usize)>> = const { std::cell::Cell::new(None) };
+}
+
+/// CNF changes the title's icon movie (its own PlayStation pictures) before the store has it, and ours cannot be drawn into
+/// what it makes: our copies are drawn from the title's own file, which its function is given.
+///
+/// # Safety
+/// `base` is the title of 1.0.2.1 as CNF mapped it, and no title code runs yet.
+pub unsafe fn draw_from_titles_own(base: usize) -> Result<(), String> {
+    let at = base + PLACE_MOVIE;
+    // SAFETY: the title's code, by contract.
+    let jump = unsafe { (at as *const [u8; 5]).read_unaligned() };
+    if jump[0] != 0xE9 {
+        return Err("the launcher does not change the icon movie where it did".into());
+    }
+    // SAFETY: one whole jump, its displacement at 1; our function has the signature, and no title code runs.
+    unsafe { larp_loader::detour(at, &jump, &[1], place_movie as *const () as usize, &PLACED) }.map_err(|e| e.to_string())
+}
+
+/// Notes the movie file while the launcher's function puts it in the store.
+unsafe extern "system" fn place_movie(this: usize, slot: u32, file: *const *const usize, more: usize) -> usize {
+    // SAFETY: the file's record: its bytes at +8, their number at +0x20.
+    let own = unsafe {
+        file.as_ref().and_then(|record| record.as_ref()).map(|record| {
+            let record: *const usize = record;
+            (record.add(1).read(), record.add(4).read())
+        })
+    };
+    let own = own.filter(|&(at, len)| at != 0 && (gfx::HEADER_BYTES..=LARGEST_MOVIE_BYTES).contains(&len));
+    TITLES_OWN.set(own);
+    // SAFETY: what the place held, with the title's own arguments.
+    let answer = unsafe {
+        std::mem::transmute::<usize, unsafe extern "system" fn(usize, u32, *const *const usize, usize) -> usize>(PLACED.load(Ordering::Acquire))(
+            this, slot, file, more,
+        )
+    };
+    TITLES_OWN.set(None);
+    answer
+}
+
+/// The title's own file of the movie being handed over, when a launcher changed what the store has. Once: the launcher may
+/// load a movie of its own meanwhile.
+fn titles_own() -> Option<Box<[u8]>> {
+    let (at, len) = TITLES_OWN.take()?;
+    // SAFETY: the file the store is being given on this thread, held for that call.
+    Some(unsafe { std::slice::from_raw_parts(at as *const u8, len) }.into())
 }
 
 /// A movie in memory, as the title's address text names it:
@@ -554,7 +610,7 @@ fn combined(
 /// `memory` names bytes the title holds readable for this call.
 unsafe fn keep(memory: &InMemory) {
     // SAFETY: forwarded from the caller.
-    let original = unsafe { copy_of(memory) };
+    let original = titles_own().or_else(|| unsafe { copy_of(memory) });
     let fonts = OnceCell::new();
     let mut served: Vec<(Option<Style>, &'static [u8])> = Vec::new();
     if let Some(original) = &original {

@@ -46,6 +46,8 @@ const PRESS_WAIT: Duration = Duration::from_millis(100);
 
 /// The longest a click on a menu waits for the hover to get to its row.
 const CLICK_WAIT: Duration = Duration::from_millis(1500);
+/// The same on a screen without a list, such as the start screen: only for a menu that is just opening.
+const NO_ROW_WAIT: Duration = Duration::from_millis(250);
 
 /// Drag past this (squared pixels) before the map pans.
 const DRAG_THRESHOLD_SQ: i32 = 16;
@@ -820,15 +822,16 @@ pub(super) fn pad(mode: UiMode, buttons_held: u32) -> PadState {
     if ui.a_after_steps && !waking && !steps_busy {
         settled = crate::mouselook::hover_settled();
         let since = *ui.click_waits.get_or_insert(now);
-        if !settled && now.duration_since(since) >= CLICK_WAIT {
-            if crate::mouselook::frame_hover_live() {
+        let nothing = crate::mouselook::nothing_to_hover();
+        if !settled && now.duration_since(since) >= if nothing { NO_ROW_WAIT } else { CLICK_WAIT } {
+            if crate::mouselook::frame_hover_live() && !nothing {
                 // The hover cannot get to the row under the cursor: A would
                 // press the one that has the focus, on the Save page another slot.
                 ui.a_after_steps = false;
                 ui.lmb = Held::default();
                 crate::mouselook::note_lost_click();
             } else {
-                // A menu without the menus' frame: A is all there is.
+                // A menu without the menus' frame, or a screen without a list ("press to start"): A is all there is.
                 settled = true;
             }
         }

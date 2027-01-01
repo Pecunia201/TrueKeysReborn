@@ -375,6 +375,12 @@ set-aircraft-invert-about = Sí: empujar el ratón hacia delante sube el morro. 
 
 set-language = Idioma  (Language)
 set-language-about = El idioma de este menú. El del juego no cambia.
+set-prompts = Imágenes de botones
+set-prompts-about = Qué botones muestra el juego. Automático: los de lo último que usaste.
+choice-prompts-auto = Automático
+choice-prompts-keys = Teclado
+choice-prompts-xbox = Xbox
+choice-prompts-playstation = PlayStation
 
 ## The LAB tab
 

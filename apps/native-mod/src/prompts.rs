@@ -23,7 +23,7 @@ pub unsafe fn install(image: &LoadedImage, hash: &str) {
         .and_then(PromptMode::parse_env)
         .filter(|&mode| mode == PromptMode::PlayStation)
         .or_else(mnk::launcher_prompt_mode);
-    let plugged_in = own == PromptMode::Auto && launcher_pad(launcher).is_none() && playstation::plugged_in();
+    let plugged_in = launcher_pad(launcher).is_none() && playstation::plugged_in();
     let pad = pad_style(own, launcher, plugged_in);
     tracing::info!(
         ?own,
@@ -36,17 +36,25 @@ pub unsafe fn install(image: &LoadedImage, hash: &str) {
             (_, None) => "are the title's Xbox buttons",
         }
     );
-    let keys_only = own == PromptMode::Keys;
-    let pick: hook::Pick = Box::new(move || match last_input() {
-        _ if keys_only => Some(Style::KeyCaps),
-        Some(LastInput::PlayStationPad) if own == PromptMode::Auto => Some(Style::PlayStation),
-        Some(LastInput::Pad | LastInput::PlayStationPad) => pad,
-        _ => Some(Style::KeyCaps),
-    });
+    let auto_pad = pad_style(PromptMode::Auto, launcher, plugged_in);
+    // Read each time: the menu's choice counts at once.
+    let pick: hook::Pick = Box::new(move || shown(mnk::prompt_mode(), last_input(), auto_pad));
     // SAFETY: the caller's promise.
     match unsafe { hook::install(image, build.key_prompts, vec![Style::KeyCaps, Style::PlayStation], pick) } {
         Ok(()) => tracing::info!("prompts: hook placed"),
         Err(refused) => tracing::warn!("prompts: {refused}"),
+    }
+}
+
+/// What the prompts show: the buttons chosen in the menu, whatever is in use; in `auto`, those of the device used last
+/// (`auto_pad`: an Xbox controller's).
+fn shown(own: PromptMode, last: Option<LastInput>, auto_pad: Option<Style>) -> Option<Style> {
+    match (own, last) {
+        (PromptMode::Keys, _) => Some(Style::KeyCaps),
+        (PromptMode::Xbox, _) => None,
+        (PromptMode::PlayStation, _) | (PromptMode::Auto, Some(LastInput::PlayStationPad)) => Some(Style::PlayStation),
+        (PromptMode::Auto, Some(LastInput::Pad)) => auto_pad,
+        (PromptMode::Auto, _) => Some(Style::KeyCaps),
     }
 }
 
@@ -74,6 +82,19 @@ fn pad_style(own: PromptMode, launcher: Option<PromptMode>, plugged_in: bool) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_choice_counts_whatever_is_in_use() {
+        use PromptMode::*;
+        for last in [None, Some(LastInput::Pad), Some(LastInput::PlayStationPad)] {
+            assert_eq!(shown(Keys, last, None), Some(Style::KeyCaps));
+            assert_eq!(shown(Xbox, last, Some(Style::PlayStation)), None);
+            assert_eq!(shown(PlayStation, last, None), Some(Style::PlayStation));
+        }
+        assert_eq!(shown(Auto, None, None), Some(Style::KeyCaps));
+        assert_eq!(shown(Auto, Some(LastInput::Pad), None), None);
+        assert_eq!(shown(Auto, Some(LastInput::PlayStationPad), None), Some(Style::PlayStation));
+    }
 
     #[test]
     fn the_controllers_look() {

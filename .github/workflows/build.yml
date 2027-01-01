@@ -24,7 +24,7 @@ jobs:
       - name: Rust toolchain (rust-toolchain.toml)
         run: rustup show
       - name: Build
-        run: cargo build --locked --release -p native-mod
+        run: cargo build --locked --release -p native-mod -p cnf-starter
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

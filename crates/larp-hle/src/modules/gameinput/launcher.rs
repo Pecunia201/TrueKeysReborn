@@ -23,6 +23,9 @@ static CREATE: AtomicUsize = AtomicUsize::new(0);
 static INPUT: AtomicUsize = AtomicUsize::new(0);
 /// The launcher's gamepad, for the rumble.
 static PAD_DEVICE: AtomicUsize = AtomicUsize::new(0);
+/// The launcher is CNF. It ends the game at a method it does not have, and has of a reading only AddRef, Release, the keys
+/// and the gamepad's state (`cnf-ee424ca0e9`'s tables, 2027-01-01): a reading is not asked for its device there.
+static CNF: AtomicBool = AtomicBool::new(false);
 /// The launcher's own menu, or its wait for pipelines, has the input.
 static TAKEN: AtomicBool = AtomicBool::new(false);
 
@@ -32,6 +35,45 @@ static TAKEN: AtomicBool = AtomicBool::new(false);
 /// It is that function.
 pub unsafe fn set_create(create: usize) {
     CREATE.store(create, Relaxed);
+}
+
+pub fn set_cnf() {
+    CNF.store(true, Relaxed);
+}
+
+pub(crate) fn cnf() -> bool {
+    CNF.load(Relaxed)
+}
+
+/// A gamepad of CNF's came or went.
+unsafe extern "system" fn cnf_device(_token: u64, _context: *mut c_void, device: usize, _at: u64, now: u32, _was: u32) {
+    const CONNECTED: u32 = 3;
+    if now & CONNECTED == 0 || device == 0 || PAD_DEVICE.load(Relaxed) == device {
+        return;
+    }
+    // SAFETY: a live device; slot 8 is AddRef, so that it stays as long as we rumble it.
+    unsafe { method::<unsafe extern "system" fn(usize) -> u32>(device, 0x08)(device) };
+    PAD_DEVICE.store(device, Relaxed);
+    tracing::info!("CNF's controller is known: it rumbles");
+}
+
+/// Asks CNF, once, to be told of its gamepads: what its readings are not asked for.
+fn follow_cnf_device() {
+    type Told = unsafe extern "system" fn(u64, *mut c_void, usize, u64, u32, u32);
+    type Register = unsafe extern "system" fn(usize, *const c_void, u32, u32, u32, *mut c_void, Told, *mut u64) -> i32;
+    const CONNECTED: u32 = 3;
+    const BLOCKING: u32 = 2;
+    static ASKED: AtomicBool = AtomicBool::new(false);
+    let Some(input) = input() else { return };
+    if ASKED.swap(true, Relaxed) {
+        return;
+    }
+    let mut token = 0;
+    // SAFETY: slot 0x48 is RegisterDeviceCallback, as the title calls it; the callback lives as long as the process.
+    let hr = unsafe { method::<Register>(input, 0x48)(input, std::ptr::null(), GAMEPAD_KIND, CONNECTED, BLOCKING, std::ptr::null_mut(), cnf_device, &mut token) };
+    if hr < 0 {
+        tracing::warn!("CNF does not tell of its controllers ({hr:#x}): no rumble");
+    }
 }
 
 /// Makes the launcher's input object and a reading now, right after the title's import was taken:
@@ -200,8 +242,12 @@ fn pad_now() -> Option<PadState> {
     if super::enginepad::on() {
         return Some(super::enginepad::pad());
     }
+    let cnf = CNF.load(Relaxed);
+    if cnf {
+        follow_cnf_device();
+    }
     let reading = current(GAMEPAD_KIND)?;
-    if PAD_DEVICE.load(Relaxed) == 0 {
+    if !cnf && PAD_DEVICE.load(Relaxed) == 0 {
         let mut device = 0usize;
         // SAFETY: slot 0x30 is GetDevice(out).
         unsafe { reading_method::<unsafe extern "system" fn(usize, *mut usize)>(reading.0, 0x30)(reading.0, &mut device) };
@@ -285,8 +331,11 @@ const LATE: u32 = 4;
 /// In Darner's native version the keys come once a frame, and a frame can be long.
 const LATE_BY_FRAMES: u32 = 32;
 
-/// The keys of the launcher's own menu: F10, and F1 too in Darner's native version.
+/// The keys of the launcher's own menu: F10, F1 too in Darner's native version, and F11 in CNF.
 fn launchers_keys() -> &'static [u8] {
+    if CNF.load(Relaxed) {
+        return &[0x7A];
+    }
     if super::enginepad::on() { &[0x79, 0x70] } else { &[0x79] }
 }
 
@@ -364,7 +413,11 @@ impl Launcher {
             None => self.held.step(&down, &self.keys),
         };
         if TAKEN.swap(taken, Relaxed) != taken {
-            tracing::debug!(taken, "the launcher's menu or wait has the input");
+            if cnf() {
+                tracing::info!(taken, "CNF's menu has the input");
+            } else {
+                tracing::debug!(taken, "the launcher's menu or wait has the input");
+            }
         }
         let now = Instant::now();
         // The table's keys, as held and as the launcher gives them.
