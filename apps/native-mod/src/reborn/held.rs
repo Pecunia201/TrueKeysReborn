@@ -181,7 +181,8 @@ pub fn step(live: &Live, foot: bool, play: bool, [front, opens, out]: [bool; 3])
     }
     if switching {
         let (dx, dy) = larp_hle::native::mouse_delta();
-        if lock(&PICKER).add(Mode::Switch, dx, dy, now).is_some() {
+        if let Some(step) = lock(&PICKER).add(Mode::Switch, dx, dy, now) {
+            tracing::info!(?step, "native input: the mouse switches the character");
             PRESSES[2].store(now + PRESS_MS, Relaxed);
         }
     }
@@ -226,6 +227,10 @@ fn picker_key(live: &Live, standin: Standin, vk: u32, key: Shared, now: u64) -> 
 pub fn presses(standin: Standin) -> bool {
     if !standin.own {
         return false;
+    }
+    // Its line took it off RB, which the click presses.
+    if standin.action == SIP {
+        return crate::sip::clicks();
     }
     let [_, _, previous, next, switch, bumper] = *hashes();
     let which = match standin.action {

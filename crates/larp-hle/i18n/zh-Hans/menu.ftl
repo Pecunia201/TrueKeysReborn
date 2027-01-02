@@ -58,6 +58,7 @@ bind-special-ability = 特殊能力
 bind-character-selector = 选择角色（按住）
 bind-radio-foot = 步行收音机（按住）
 bind-radio-toggle = 开 / 关收音机（步行）
+bind-eat-drink-vehicle = 吃 / 喝  （在载具中）
 bind-radio-quieter = 调低收音机音量（收音机菜单）
 bind-radio-louder = 调高收音机音量（收音机菜单）
 bind-radio-tab-left = 左侧标签（收音机菜单）
@@ -431,11 +432,13 @@ change-aircraft-guns-why = 改为 Space，这样你就能在按住鼠标左键�
 change-vehicle-duck = 在座位上俯身
 change-vehicle-duck-why = 此操作原本没有按键。在车内按住 X 可在座位上俯身。
 change-radio-foot = 步行收音机（以及调低音量）
-change-radio-foot-why = 戴着耳机步行时，按住 Q 打开收音机，与在载具中相同；轻按 Q 仍是进入掩体。因为菜单需要按住 Q，调低音量改为 R。
+change-radio-foot-why = 戴着耳机步行时，按住 Q 打开收音机，与在载具中相同；轻按 Q 仍是进入掩体。因为菜单需要按住 Q，调低音量改为 T。
 change-wheel-keys = 武器轮盘按键
 change-wheel-keys-why = Q 和 E 像旁边的箭头一样向左、向右切换栏位中的物品，R 或鼠标滚轮则在武器和物品之间切换。随时可以在菜单中改回来。
 change-quick-use = 快捷使用按键
 change-quick-use-why = 1 和 2 使用第一个和第二个快捷物品。第二个原来在 F 上。
+change-radio-rows = 用 R 切换电台菜单的行
+change-radio-rows-why = 在电台菜单中，R 向下切换各行（载具、电台、点播），就像在武器轮盘中切换标签一样。鼠标仍然可用。原来在 R 上的降低音量改到了 T。
 
 ## The warning page: settings of the game that break the mod
 

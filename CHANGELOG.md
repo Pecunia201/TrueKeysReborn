@@ -2,6 +2,18 @@
 
 Each version's section is the text of its release page.
 
+## 2.0.14
+
+- **Eating and drinking: hold left click, also beside a trash can.** There it only threw the item away. Tap to throw it away.
+- **Eating and drinking in a vehicle is on `1`**, so `Q` is only the radio there. With a weapon in the other hand it's `1` too.
+- **`R` goes through the radio menu's rows** (vehicle, radio, on demand), and the menu shows it. Quieter, which was on `R`, is on `T`.
+- **The mouse pointer stays steady over the map's category buttons.** It flashed as one list made way for the next.
+- **Switching characters: your hand springing back after a flick no longer switches back.**
+
+To update, close the game and replace `native_input.dll`; your keys stay, and the menu asks you once about the new radio keys.
+In CNF, if you come from 2.0.11 or older, copy `wevtapi.dll` into `bin` too and delete our old `avrt.dll` there. New to CNF? The
+[README](https://github.com/Pecunia201/EasyKeys#cnf-20) has the steps.
+
 ## 2.0.13
 
 - **CNF 2.0: the mouse no longer goes dead for a moment**, mostly after `Alt+Tab` back into the game or a short stutter.

@@ -58,6 +58,7 @@ bind-special-ability = 特殊能力
 bind-character-selector = キャラクター選択（長押し）
 bind-radio-foot = 徒歩中のラジオ（長押し）
 bind-radio-toggle = ラジオのオン / オフ（徒歩）
+bind-eat-drink-vehicle = 食べる / 飲む  (乗り物の中)
 bind-radio-quieter = 音量を下げる（ラジオメニュー）
 bind-radio-louder = 音量を上げる（ラジオメニュー）
 bind-radio-tab-left = 左のタブ（ラジオメニュー）
@@ -431,11 +432,13 @@ change-aircraft-guns-why = Spaceに変わります。飛行機やヘリをマウ
 change-vehicle-duck = 座席で身をかがめる
 change-vehicle-duck-why = これまでキーがありませんでした。車でXを長押しすると、座席で身をかがめます。
 change-radio-foot = 徒歩中のラジオ（とラジオの音量を下げる）
-change-radio-foot-why = ヘッドホン装着中は、乗り物と同じくQの長押しでラジオを開きます。Qを短く押すとこれまで通りカバーです。Qはメニュー中に押し続けるため、音量を下げるキーはRになります。
+change-radio-foot-why = ヘッドホン装着中は、乗り物と同じくQの長押しでラジオを開きます。Qを短く押すとこれまで通りカバーです。Qはメニュー中に押し続けるため、音量を下げるキーはTになります。
 change-wheel-keys = 武器ホイールのキー
 change-wheel-keys-why = QとEで、横の矢印のとおりスロット内のアイテムを左右に切り替え、Rかマウスホイールで武器とアイテムを切り替えます。メニューでいつでも元に戻せます。
 change-quick-use = クイック使用のキー
 change-quick-use-why = 1と2で、1つ目と2つ目のクイック使用アイテムを使います。2つ目はこれまでFでした。
+change-radio-rows = ラジオメニューの行をRに
+change-radio-rows-why = ラジオメニューでは、武器ホイールでタブを切り替えるのと同じように、Rで行（乗り物、ラジオ、オンデマンド）を下へ進みます。マウスも使えます。Rだった音量を下げる操作はTになりました。
 
 ## The warning page: settings of the game that break the mod
 

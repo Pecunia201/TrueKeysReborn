@@ -3365,8 +3365,42 @@ struct Sections {
     /// The list of one is open, and where its rows are: left, right, bottom.
     open: bool,
     rows: Option<[f32; 3]>,
-    /// The top and bottom of the column of icons.
+    /// The top and bottom of the column of icons, and its right edge.
     icons: [f32; 2],
+    side: f32,
+}
+
+/// Where the map's sections and the list of the open one are, for the arrow: also between their rows, and for a moment
+/// after they are gone, as one list makes way for the next.
+#[derive(Clone, Copy, Debug)]
+struct Zone {
+    /// The icons: right, top, bottom.
+    icons: [f32; 3],
+    /// The right edge of the open list's panel, which is as high as the screen, and when it was last seen.
+    panel: Option<(f32, u64)>,
+    at: u64,
+}
+
+static ZONE: std::sync::Mutex<Option<Zone>> = std::sync::Mutex::new(None);
+
+impl Zone {
+    /// So long (ms) after the last sight of it.
+    const STAYS: u64 = 500;
+    const MARGIN: f32 = 0.012;
+
+    fn seen(was: Option<Zone>, s: &Sections, now: u64) -> Zone {
+        let kept = was.and_then(|z| z.panel).filter(|p| now.saturating_sub(p.1) < Self::STAYS);
+        let panel = s.rows.filter(|_| s.open).map(|r| (kept.map_or(r[1], |k| k.0.max(r[1])), now)).or(kept);
+        Zone { icons: [s.side, s.icons[0], s.icons[1]], panel, at: now }
+    }
+
+    fn holds(&self, [x, y]: [f32; 2], now: u64) -> bool {
+        let lately = |at: u64| now.saturating_sub(at) < Self::STAYS;
+        let [right, top, bottom] = self.icons;
+        lately(self.at)
+            && (x <= right + Self::MARGIN && (top - Self::MARGIN..=bottom + Self::MARGIN).contains(&y)
+                || self.panel.is_some_and(|(right, at)| lately(at) && x <= right))
+    }
 }
 
 /// The map's sections, `None` while they do not show. On the menus' own thread.
@@ -3394,6 +3428,7 @@ fn sections_at(cursor: [f32; 2]) -> Option<Sections> {
             open,
             rows: rows_area(&parts),
             icons: [(top - y) / h, (bottom - y) / h],
+            side: (sections.1.iter().fold(x, |a, r| a.max(r[0] + r[2])) - x) / w,
         })
     }
 }
@@ -3580,6 +3615,10 @@ fn look() {
             });
             new.section = section_at(cursor);
             new.sections = sections_at(cursor);
+            if let Some(s) = &new.sections {
+                let mut zone = ZONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                *zone = Some(Zone::seen(*zone, s, now));
+            }
             new.tab = tab_steps_at(cursor).map(|steps| (steps, ui_point(base, root, cursor).and_then(|(px, py)| tab_bar_at(base, root, 0, px, py))));
         }
     }
@@ -3769,7 +3808,7 @@ fn side_of(x: f32) -> i32 {
 
 /// Whether a point is on one of the lists at the left of the map, its headers and gaps included.
 pub(crate) fn over_map_list([x, y]: [f32; 2]) -> bool {
-    looked(|l| {
+    ZONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_some_and(|z| z.holds([x, y], now_ms())) || looked(|l| {
         l.lists.iter().any(|(_, rows)| {
             let (left, right) = rows.iter().fold((f32::MAX, f32::MIN), |(a, b), r| (a.min(r[0]), b.max(r[0] + r[2])));
             let (top, bottom) = rows.iter().fold((f32::MAX, f32::MIN), |(a, b), r| (a.min(r[1]), b.max(r[1] + r[3])));
@@ -4127,12 +4166,30 @@ mod tests {
     }
 
     #[test]
+    fn the_arrow_stays_on_the_maps_sections_as_one_list_makes_way_for_the_next() {
+        use super::{Sections, Zone};
+        let open = Sections { icon: None, open: true, rows: Some([0.05, 0.25, 0.3]), icons: [0.1, 0.6], side: 0.04 };
+        let zone = Zone::seen(None, &open, 1000);
+        // An icon, the gap beside it, a header, below a short list: all the arrow's. The map beside them is the ring's.
+        assert!([[0.02, 0.3], [0.045, 0.3], [0.1, 0.07], [0.2, 0.9]].iter().all(|&at| zone.holds(at, 1010)));
+        assert!(!zone.holds([0.3, 0.3], 1010));
+        // Between two lists neither shows.
+        let none = Sections { open: false, rows: None, ..open };
+        let zone = Zone::seen(Some(zone), &none, 1100);
+        assert!(zone.holds([0.2, 0.3], 1200) && zone.holds([0.02, 0.3], 1200));
+        // Closed for good: only the icons are left, and after the map nothing is.
+        let zone = Zone::seen(Some(zone), &none, 1100 + Zone::STAYS);
+        assert!(!zone.holds([0.2, 0.3], 1110 + Zone::STAYS) && zone.holds([0.02, 0.3], 1110 + Zone::STAYS));
+        assert!(!zone.holds([0.02, 0.05], 1110 + Zone::STAYS) && !zone.holds([0.02, 0.3], 1200 + 2 * Zone::STAYS));
+    }
+
+    #[test]
     fn the_mouse_is_on_an_icon_its_list_or_away_from_both() {
         use super::{Sections, Spot, rows_area, spot_at};
         // Two rows and one alone, what holds them, and something at the right of the screen.
         let rows = rows_area(&[[0.05, 0.1, 0.2, 0.05], [0.05, 0.15, 0.2, 0.05], [0.05, 0.3, 0.2, 0.05], [0.0, 0.0, 1.0, 1.0], [0.8, 0.9, 0.15, 0.05]]);
         assert!(rows.is_some_and(|[l, r, b]| (l - 0.05).abs() < 1e-6 && (r - 0.25).abs() < 1e-6 && (b - 0.35).abs() < 1e-6));
-        let s = Sections { icon: None, open: true, rows, icons: [0.1, 0.6] };
+        let s = Sections { icon: None, open: true, rows, icons: [0.1, 0.6], side: 0.04 };
         let at = |x, y| spot_at(&s, false, [x, y]);
         assert_eq!(spot_at(&Sections { icon: Some(4), ..s }, false, [0.02, 0.3]), Spot::Icon(4));
         assert_eq!(at(0.04, 0.3), Spot::Beside, "between the icons and the list");

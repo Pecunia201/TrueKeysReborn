@@ -28,6 +28,9 @@ const COUNTS: Counts = Counts { radio: 120, tabs: 150, switch: 85 };
 const STATION_GAP_MS: u64 = 160;
 const TAB_GAP_MS: u64 = 300;
 const IDLE_MS: u64 = 150;
+/// The hand springs back after a flick: so soon after it, the other way takes this many times as much.
+const SPRING_MS: u64 = 300;
+const SPRING: i32 = 3;
 
 pub struct Steps {
     x: i32,
@@ -37,6 +40,8 @@ pub struct Steps {
     next: u64,
     /// Switch: the direction already stepped in during this flick.
     done: i32,
+    /// Switch: when the mouse last went that way.
+    went: u64,
 }
 
 fn add(sum: i32, d: i32, limit: i32) -> i32 {
@@ -47,7 +52,7 @@ fn add(sum: i32, d: i32, limit: i32) -> i32 {
 
 impl Steps {
     pub const fn new() -> Self {
-        Self { x: 0, y: 0, last_move: 0, next: 0, done: 0 }
+        Self { x: 0, y: 0, last_move: 0, next: 0, done: 0, went: 0 }
     }
 
     pub fn add(&mut self, mode: Mode, dx: i32, dy: i32, now: u64) -> Option<Step> {
@@ -59,9 +64,19 @@ impl Steps {
             return None;
         }
         if now.saturating_sub(self.last_move) >= IDLE_MS {
-            (self.x, self.y, self.done) = (0, 0, 0);
+            (self.x, self.y) = (0, 0);
+            if now.saturating_sub(self.went) >= SPRING_MS {
+                self.done = 0;
+            }
         }
         self.last_move = now;
+        if self.done != 0 && dx.signum() == self.done {
+            // Another flick the same way, after a rest.
+            if now.saturating_sub(self.went) >= IDLE_MS {
+                self.done = 0;
+            }
+            self.went = now;
+        }
         let (cx, cy) = (if mode == Mode::Radio { c.radio } else { c.switch }, c.tabs);
         // Far above a step, so that a long slanted sweep keeps its direction.
         self.x = add(self.x, dx, 50 * cx);
@@ -70,10 +85,11 @@ impl Steps {
         let sideways = i64::from(self.x.abs()) * i64::from(cy) >= i64::from(self.y.abs()) * i64::from(cx);
         if mode == Mode::Switch {
             let dir = self.x.signum();
-            if self.x.abs() < cx || !sideways || self.done == dir {
+            let back = self.done == -dir && now.saturating_sub(self.went) < SPRING_MS;
+            if self.x.abs() < if back { SPRING * cx } else { cx } || !sideways || self.done == dir {
                 return None;
             }
-            (self.x, self.y, self.done) = (0, 0, dir);
+            (self.x, self.y, self.done, self.went) = (0, 0, dir, now);
             return Some(if dir < 0 { Step::Left } else { Step::Right });
         }
         if now < self.next {
@@ -128,6 +144,16 @@ mod tests {
         assert_eq!(sweep(&mut s, Mode::Switch, (-20, 0), 100, 1800), [Left]);
         assert_eq!(sweep(&mut s, Mode::Switch, (-20, 0), 100, 3000), [Left]);
         assert!(sweep(&mut s, Mode::Switch, (3, 40), 100, 5000).is_empty());
+    }
+
+    #[test]
+    fn the_hand_springing_back_after_a_flick_switches_nothing() {
+        let mut s = Steps::new();
+        assert_eq!(sweep(&mut s, Mode::Switch, (-20, 0), 10, 1000), [Left]);
+        assert!(sweep(&mut s, Mode::Switch, (20, 0), 10, 1080).is_empty(), "back to where it was");
+        assert_eq!(sweep(&mut s, Mode::Switch, (-20, 0), 10, 1600), [Left], "another");
+        assert_eq!(sweep(&mut s, Mode::Switch, (20, 0), 10, 2100), [Right], "after a moment the other way counts");
+        assert_eq!(sweep(&mut s, Mode::Switch, (20, 0), 10, 2400), [Right], "and again");
     }
 
     #[test]

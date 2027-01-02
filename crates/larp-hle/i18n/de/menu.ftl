@@ -58,6 +58,7 @@ bind-special-ability = Spezialfähigkeit
 bind-character-selector = Charakterauswahl  (halten)
 bind-radio-foot = Radio zu Fuß  (halten)
 bind-radio-toggle = Radio an / aus  (zu Fuß)
+bind-eat-drink-vehicle = Essen / trinken  (im Fahrzeug)
 bind-radio-quieter = Radio leiser  (im Radiomenü)
 bind-radio-louder = Radio lauter  (im Radiomenü)
 bind-radio-tab-left = Radio: Tab links  (im Radiomenü)
@@ -432,11 +433,13 @@ change-aircraft-guns-why = Die Bordwaffen liegen jetzt auf Space. So kannst du s
 change-vehicle-duck = Im Sitz ducken
 change-vehicle-duck-why = Das hatte keine Taste. Halte X im Auto, um dich im Sitz zu ducken.
 change-radio-foot = Radio zu Fuß  (und Radio leiser)
-change-radio-foot-why = Halte Q für das Radio zu Fuß mit Kopfhörern, wie im Fahrzeug; kurz Q drücken ist weiter Deckung. Leiser liegt jetzt auf R, weil Q für das Menü gehalten wird.
+change-radio-foot-why = Halte Q für das Radio zu Fuß mit Kopfhörern, wie im Fahrzeug; kurz Q drücken ist weiter Deckung. Leiser liegt jetzt auf T, weil Q für das Menü gehalten wird.
 change-wheel-keys = Tasten im Waffenrad
 change-wheel-keys-why = Q und E gehen nach links und rechts durch die Gegenstände eines Platzes, wie die Pfeile daneben, und R oder das Mausrad wechselt zwischen Waffen und Gegenständen. Im Menü lässt sich das jederzeit zurückstellen.
 change-quick-use = Tasten zur Schnellnutzung
 change-quick-use-why = 1 und 2 benutzen den ersten und den zweiten Gegenstand der Schnellnutzung. Der zweite lag auf F.
+change-radio-rows = Zeilen des Radiomenüs auf R
+change-radio-rows-why = Im Radiomenü geht R die Zeilen nach unten (Fahrzeug, Radio, On Demand), so wie es im Waffenrad den Tab wechselt. Die Maus geht weiterhin. Leiser lag auf R und liegt jetzt auf T.
 
 ## The warning page: settings of the game that break the mod
 

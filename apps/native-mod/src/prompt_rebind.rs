@@ -270,14 +270,16 @@ unsafe extern "win64" fn walk(sources: usize, list: usize, flag: usize) -> usize
         unsafe { ((list + LIST_COUNT) as *mut i32).write(after + 1) };
         return (after + 1) as usize;
     }
-    // The radio's rows go by the mouse up / down, a source the title has no picture for: only the black disc under it showed.
+    // The radio's rows go by the mouse up / down (and a key), a source the title has no picture for: only the black disc under it showed.
     if caps
         && after == before
         && (0..LIST_ROOM).contains(&after)
         && larp_game::prompts::has_vertical_move_icon()
         && set_sources(sources).into_iter().any(crate::native_input::radio_rows)
     {
-        icons[after as usize] = larp_game::prompts::VERTICAL_MOVE_ICON as i32;
+        // The key that goes down them, if there is one.
+        let key = crate::native_live::read(|live| live.vehicle_menu[1].first().copied()).and_then(|vk| u8::try_from(vk).ok());
+        icons[after as usize] = key.and_then(larp_game::prompts::icon_for_key).unwrap_or(larp_game::prompts::VERTICAL_MOVE_ICON) as i32;
         // SAFETY: as above.
         unsafe { ((list + LIST_COUNT) as *mut i32).write(after + 1) };
         return (after + 1) as usize;
@@ -309,7 +311,8 @@ unsafe extern "win64" fn walk(sources: usize, list: usize, flag: usize) -> usize
     // A drink in the hand: the left button is its key too, and shown for it. Not told to `enter`: it asks for no click.
     if caps
         && !larp_hle::native::game_menu()
-        && crate::sip::shows(&set_sources(sources), crate::native_input::NO_SOURCE, crate::native_input::mapping_on)
+        && (rebound.as_ref().is_some_and(|r| r.hash == crate::reborn::held::SIP && crate::sip::free())
+            || crate::sip::shows(&set_sources(sources), crate::native_input::NO_SOURCE, crate::native_input::mapping_on))
         && let Some(icon) = larp_game::prompts::icon_for_key(0x01)
         && let Some(new_count) = swap(icons, before, after, icon as i32)
     {

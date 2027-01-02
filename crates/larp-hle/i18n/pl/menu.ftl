@@ -58,6 +58,7 @@ bind-special-ability = Zdolność specjalna
 bind-character-selector = Wybór postaci  (przytrzymaj)
 bind-radio-foot = Radio pieszo  (przytrzymaj)
 bind-radio-toggle = Włącz / wyłącz radio  (pieszo)
+bind-eat-drink-vehicle = Jedzenie / picie  (w pojeździe)
 bind-radio-quieter = Radio ciszej  (menu radia)
 bind-radio-louder = Radio głośniej  (menu radia)
 bind-radio-tab-left = Karta w lewo  (menu radia)
@@ -433,11 +434,13 @@ change-aircraft-guns-why = Przechodzi na Space, aby można było strzelać, trzy
 change-vehicle-duck = Schyl się w fotelu
 change-vehicle-duck-why = Ta czynność nie miała klawisza. Przytrzymaj X w aucie, aby schylić się w fotelu.
 change-radio-foot = Radio pieszo  (i ciszej w radiu)
-change-radio-foot-why = Przytrzymaj Q, aby otworzyć radio pieszo ze słuchawkami, jak w pojeździe; krótkie Q to nadal osłona. Ciszej jest teraz na R, bo Q trzyma się dla menu.
+change-radio-foot-why = Przytrzymaj Q, aby otworzyć radio pieszo ze słuchawkami, jak w pojeździe; krótkie Q to nadal osłona. Ciszej jest teraz na T, bo Q trzyma się dla menu.
 change-wheel-keys = Klawisze koła broni
 change-wheel-keys-why = Q i E przechodzą w lewo i w prawo przez przedmioty w polu, jak strzałki obok, a R lub kółko myszy przełącza między bronią a przedmiotami. W menu możesz to w każdej chwili cofnąć.
 change-quick-use = Klawisze szybkiego użycia
 change-quick-use-why = 1 i 2 używają pierwszego i drugiego przedmiotu szybkiego użycia. Drugi był pod F.
+change-radio-rows = Wiersze menu radia pod R
+change-radio-rows-why = W menu radia R przechodzi w dół po wierszach (pojazd, radio, na żądanie), tak jak zmienia kartę w kole broni. Mysz nadal działa. Ściszanie było pod R, a teraz jest pod T.
 
 ## The warning page: settings of the game that break the mod
 

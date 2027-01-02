@@ -186,7 +186,7 @@ mod tests {
     fn the_shipped_file_selects_on_space_and_leaves_the_weapon_wheel_its_key() {
         let live = parse(DEFAULT_BINDINGS, pad_source);
         assert_eq!(live.vehicle_menu[SELECT], [0x20, LEFT_MOUSE]);
-        assert!(live.vehicle_menu[..SELECT].iter().all(Vec::is_empty));
+        assert!([0, 2, 3].iter().all(|&line| live.vehicle_menu[line].is_empty()) && live.vehicle_menu[1] == [0x52], "R goes down");
         let wheel = &live.actions[&action_hash(USE)];
         assert!(!wheel.blocked && wheel.keys == live.buttons[&0x3006]);
     }

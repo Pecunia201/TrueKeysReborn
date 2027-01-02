@@ -58,6 +58,7 @@ bind-special-ability = Habilidad especial
 bind-character-selector = Elegir personaje  (mantener)
 bind-radio-foot = Radio a pie  (mantener)
 bind-radio-toggle = Encender / apagar la radio  (a pie)
+bind-eat-drink-vehicle = Comer / beber  (en un vehículo)
 bind-radio-quieter = Bajar el volumen  (menú de radio)
 bind-radio-louder = Subir el volumen  (menú de radio)
 bind-radio-tab-left = Pestaña izquierda  (menú de radio)
@@ -432,11 +433,13 @@ change-aircraft-guns-why = Pasan a Space para que puedas disparar mientras manti
 change-vehicle-duck = Agacharse en el asiento
 change-vehicle-duck-why = No tenía tecla. Mantén X en un coche para agacharte en el asiento.
 change-radio-foot = Radio a pie  (y bajar el volumen)
-change-radio-foot-why = Mantén Q para la radio a pie con los auriculares puestos, como en un vehículo; un toque de Q sigue siendo cubrirse. Bajar el volumen pasa a R, porque Q se mantiene para el menú.
+change-radio-foot-why = Mantén Q para la radio a pie con los auriculares puestos, como en un vehículo; un toque de Q sigue siendo cubrirse. Bajar el volumen pasa a T, porque Q se mantiene para el menú.
 change-wheel-keys = Teclas de la rueda de armas
 change-wheel-keys-why = Q y E van a izquierda y derecha por los objetos de un hueco, como las flechas de al lado, y R o la rueda del ratón cambian entre armas y objetos. Puedes volver a lo anterior en el menú cuando quieras.
 change-quick-use = Teclas de uso rápido
 change-quick-use-why = 1 y 2 usan el primer y el segundo objeto de uso rápido. El segundo estaba en F.
+change-radio-rows = Filas del menú de radio en R
+change-radio-rows-why = En el menú de radio, R baja por las filas (vehículo, radio, a la carta), igual que cambia de pestaña en la rueda de armas. El ratón sigue funcionando. Bajar el volumen estaba en R y ahora está en T.
 
 ## The warning page: settings of the game that break the mod
 

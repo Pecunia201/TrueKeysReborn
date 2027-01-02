@@ -89,6 +89,7 @@ const ROWS: &[(&str, &str, Option<usize>, &[&str])] = &[
     ("bind-character-selector", GENERAL, None, &["INPUT_SHOW_SWITCH_CHARACTER"]),
     ("bind-radio-foot", GENERAL, None, &["INPUT_PLAYER_MENU"]),
     ("bind-radio-toggle", GENERAL, None, &["INPUT_ON_FOOT_RADIO_ON_OFF"]),
+    ("bind-eat-drink-vehicle", GENERAL, None, &["INPUT_0xB3FAEC5A"]),
     ("bind-radio-quieter", GENERAL, None, &["INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_DECREASE"]),
     ("bind-radio-louder", GENERAL, None, &["INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_INCREASE"]),
     ("bind-radio-tab-left", GENERAL, None, &["INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_PREV"]),

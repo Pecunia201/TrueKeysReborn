@@ -79,10 +79,11 @@ These are the defaults of [`native-bindings.example.ini`](native-bindings.exampl
 | Character selector (hold; a tap is the minimap) | Alt | `INPUT_SHOW_SWITCH_CHARACTER` |
 | Radio on foot (hold, with headphones on; a tap is cover) | Q | `INPUT_PLAYER_MENU` |
 | Radio on / off (on foot) | E | `INPUT_ON_FOOT_RADIO_ON_OFF` |
-| Radio volume down (in radio menu) | R | `INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_DECREASE` |
+| Eat / drink in a vehicle, or with a weapon in the other hand (else the left mouse button, held) | 1 | `INPUT_0xB3FAEC5A` |
+| Radio volume down (in radio menu) | T | `INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_DECREASE` |
 | Radio volume up (in radio menu) | E | `INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_INCREASE` |
-| Radio tab left (in radio menu) | Wheel up | `INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_PREV` |
-| Radio tab right (in radio menu) | Wheel down | `INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_NEXT` |
+| Previous station (in radio menu) | Wheel up | `INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_PREV` |
+| Next station (in radio menu) | Wheel down | `INPUT_HUD_QUICK_SELECT_AUDIO_SELECTION_NEXT` |
 | Next character (in selector) | Middle mouse, or a flick of the mouse to a side | `INPUT_SCRIPT_RB`, `INPUT_SWITCH_CHARACTER` |
 | Map | M | `View` |
 | Minimap (hold for camera menu) | Z, or a tap of Alt | `DpadDown` |
@@ -175,7 +176,7 @@ In a fist fight, tap R for a light attack and hold it for a heavy one, grab with
 |---|---|---|
 | Vehicle settings (hold) | Q | `INPUT_VEH_OPEN_VEHICLE_MENU` |
 | Vehicle menu up (radio / settings) | none (mouse) | `VehicleMenuUp` |
-| Vehicle menu down | none (mouse) | `VehicleMenuDown` |
+| Vehicle menu down (its rows: vehicle, radio, on demand) | R, and the mouse | `VehicleMenuDown` |
 | Vehicle menu left | none (mouse) | `VehicleMenuLeft` |
 | Vehicle menu right | none (mouse) | `VehicleMenuRight` |
 | Vehicle menu select / on / off | Space, and LMB | `VehicleMenuSelect`; LMB is always there too |
@@ -427,7 +428,7 @@ A controller's triggers by hand, for a minigame with no handling of its own (`se
 
 ## Menus
 
-- **Menu tabs on Q / E.** While a menu is up, every control on the LB / RB buttons follows the keys of `INPUT_FRONTEND_LB` / `INPUT_FRONTEND_RB` (Q / E), not the buttons' play keys (Tab / Q). So a menu never hears one key as both tabs. A controller keeps LB / RB. The tabs of a shop's menus and of the wardrobe change only at a controller's own buttons, so there the keys of `INPUT_GAME_MENU_TAB_LEFT` / `_RIGHT` are sent as LB / RB presses. The radio menu is the exception: its tabs are on the mouse wheel, and Q / E are its volume.
+- **Menu tabs on Q / E.** While a menu is up, every control on the LB / RB buttons follows the keys of `INPUT_FRONTEND_LB` / `INPUT_FRONTEND_RB` (Q / E), not the buttons' play keys (Tab / Q). So a menu never hears one key as both tabs. A controller keeps LB / RB. The tabs of a shop's menus and of the wardrobe change only at a controller's own buttons, so there the keys of `INPUT_GAME_MENU_TAB_LEFT` / `_RIGHT` are sent as LB / RB presses. The radio menu is the exception: its stations are on the mouse wheel, its rows on R, and T / E are its volume.
 - **Close aim.** While aiming on foot, the keys of `INPUT_ACCURATE_AIM` (middle mouse) and of `RS` (`C`) are sent as a controller's right stick click: a press zooms to the sights or optic and it stays. From a key the zoom started and dropped at once. Middle mouse is the phone only when not aiming.
 - **Scopes.** The title's own look scale does not follow the zoom, so one mouse count would turn the view by the same angle at every zoom: about 2 pixels without a scope and 14 in the closest one (1440p). Here a count moves the picture as far through a scope as without one. `ScopeSensitivity` in `bindings.ini` is the scope's own sensitivity, in `AimSensitivity`'s unit; `same` follows the mouse's. The finer steps begin at a vertical field of view of 30 degrees and are whole from 20 (rifle scopes, binoculars). `ScopeSensitivity` and the steady aim apply below 37: the close aim (middle mouse) down the sights or an optic too, not the plain aim. A launcher option that widens the field of view moves that.
 - **Steady aim.** Holding the key of `SteadyAim` (`Shift`) while zoomed in leaves `SteadyAimSensitivity` (`0.3`: 30%) of that. While aiming zoomed in the key does not also sprint.

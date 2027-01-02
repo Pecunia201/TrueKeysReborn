@@ -1093,6 +1093,10 @@ pub(super) fn pad(mode: UiMode, buttons_held: u32) -> PadState {
             ui.map_row_at = cursor_norm();
             ui.map_backs = None;
             HOVER_SEQ.fetch_add(1, Ordering::AcqRel);
+        } else if released && crate::mouselook::over_map_list(cursor_norm()) {
+            // Between the rows, or as one list makes way for the next: nothing on the map behind it.
+            ui.lmb = Held::default();
+            *lock(&MAP_PIN) = None;
         } else if released {
             if let Some((_, until)) = lock(&MAP_PIN).as_mut() {
                 *until = now + PIN;

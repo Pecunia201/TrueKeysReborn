@@ -58,6 +58,7 @@ bind-special-ability = 특수 능력
 bind-character-selector = 캐릭터 선택  (길게 누르기)
 bind-radio-foot = 도보 중 라디오  (길게 누르기)
 bind-radio-toggle = 라디오 켜기 / 끄기  (도보)
+bind-eat-drink-vehicle = 먹기 / 마시기  (탑승 중)
 bind-radio-quieter = 볼륨 낮추기  (라디오 메뉴)
 bind-radio-louder = 볼륨 높이기  (라디오 메뉴)
 bind-radio-tab-left = 왼쪽 탭  (라디오 메뉴)
@@ -431,11 +432,13 @@ change-aircraft-guns-why = Space로 바뀝니다. 마우스 왼쪽 버튼을 누
 change-vehicle-duck = 좌석에서 숙이기
 change-vehicle-duck-why = 지금까지 키가 없었습니다. 차에서 X를 길게 누르면 좌석에서 몸을 숙입니다.
 change-radio-foot = 도보 중 라디오  (및 라디오 음량 낮추기)
-change-radio-foot-why = 헤드폰을 쓰면 탈것에서처럼 Q를 길게 눌러 라디오를 엽니다. Q를 짧게 누르면 그대로 엄폐입니다. 메뉴 중에는 Q를 누르고 있으므로 음량 낮추기는 R로 바뀝니다.
+change-radio-foot-why = 헤드폰을 쓰면 탈것에서처럼 Q를 길게 눌러 라디오를 엽니다. Q를 짧게 누르면 그대로 엄폐입니다. 메뉴 중에는 Q를 누르고 있으므로 음량 낮추기는 T로 바뀝니다.
 change-wheel-keys = 무기 휠 키
 change-wheel-keys-why = Q와 E는 옆의 화살표처럼 슬롯의 아이템을 왼쪽과 오른쪽으로 넘기고, R 또는 마우스 휠은 무기와 아이템을 전환합니다. 메뉴에서 언제든지 되돌릴 수 있습니다.
 change-quick-use = 빠른 사용 키
 change-quick-use-why = 1과 2로 첫 번째와 두 번째 빠른 사용 아이템을 사용합니다. 두 번째는 F였습니다.
+change-radio-rows = 라디오 메뉴 줄을 R로
+change-radio-rows-why = 라디오 메뉴에서 무기 휠의 탭을 바꾸듯 R로 줄(차량, 라디오, 온디맨드)을 아래로 내려갑니다. 마우스도 그대로 됩니다. R이던 볼륨 낮추기는 T로 옮겼습니다.
 
 ## The warning page: settings of the game that break the mod
 

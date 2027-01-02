@@ -151,7 +151,7 @@ These are a US keyboard's. On other layouts you start with the keys in the same 
 | `W` `A` `S` `D` | Move |
 | `Shift` / `Space` / `Ctrl` | Sprint / jump / crouch (dive while swimming) |
 | `E` / `F` | Interact / enter or leave a vehicle |
-| `Q` | Tap: cover. Hold with headphones on: [radio](#radio). Food or a drink in your hand is the left mouse button's: tap for a bite or sip, hold to finish it (with a weapon in the other hand it's `Q`) |
+| `Q` | Tap: cover. Hold with headphones on: [radio](#radio). Food or a drink in your hand is the left mouse button's: hold it to eat or drink. At a trash can, tap it to throw it away. In a vehicle, or with a weapon in the other hand, it's `1` |
 | Left `Alt` | Tap: minimap. Hold: character switch, flick the mouse to a side, or click the middle button, for the next one |
 | `C` / `V` | Look behind / first or third person |
 | `Z` | Tap: minimap. Hold: camera menu |
@@ -183,10 +183,9 @@ Hold `Q`, in a vehicle or on foot with headphones on, and keep it held.
 
 | | |
 |---|---|
-| Mouse left / right | Station |
-| Mouse up / down | The menu's rows |
-| Wheel | Tabs |
-| `R` / `E` | Quieter / louder |
+| Mouse left / right, or the wheel | Station |
+| `R`, or mouse up / down | The menu's rows: vehicle, radio, on demand |
+| `T` / `E` | Quieter / louder |
 
 ### Phone
 

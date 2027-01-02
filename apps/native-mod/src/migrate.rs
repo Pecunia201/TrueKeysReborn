@@ -61,7 +61,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         why: "change-radio-foot-why",
         lines: &[
             ("INPUT_PLAYER_MENU", Some("none, Y"), "none, Q"),
-            ("INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_DECREASE", Some("none, Q"), "none, R"),
+            ("INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_DECREASE", Some("none, Q"), "none, T"),
         ],
     },
     Migration {
@@ -79,6 +79,15 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         title: "change-quick-use",
         why: "change-quick-use-why",
         lines: &[("INPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY", Some("none, F"), "none, 2")],
+    },
+    Migration {
+        version: "2.0.14",
+        title: "change-radio-rows",
+        why: "change-radio-rows-why",
+        lines: &[
+            ("VehicleMenuDown", Some("none"), "R"),
+            ("INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_DECREASE", Some("none, R"), "none, T"),
+        ],
     },
 ];
 
@@ -113,11 +122,13 @@ pub(crate) fn pending(text: &str, moved: &Moved) -> Vec<KeyChange> {
     let since = keychanges::file_version(text).map_or([0; 3], |v| version(&v));
     // A file by the US names (written before the keyboard layouts) is compared and written so.
     let moved: Moved = if by_place(text, moved) { moved.clone() } else { moved.iter().copied().filter(|m| m.0 == 0xC0).collect() };
-    let mut out = Vec::new();
+    let mut out: Vec<KeyChange> = Vec::new();
     for m in MIGRATIONS.iter().filter(|m| version(m.version) > since) {
         let lines: Vec<ChangedLine> = m
             .lines
             .iter()
+            // Changed twice since: the first change says the last keys.
+            .filter(|l| !out.iter().flat_map(|c| &c.lines).any(|c| c.name == l.0))
             .map(|&(name, old, new)| ChangedLine {
                 name: name.to_owned(),
                 yours: value_of(text, name),
@@ -263,6 +274,18 @@ mod tests {
         let asked = pending(&old, &Moved::new());
         assert_eq!(asked.len(), 1);
         assert!(!asked[0].custom && asked[0].lines[0].name == "INPUT_VEH_OPEN_VEHICLE_MENU");
+    }
+
+    /// Quieter went from Q to R to T: asked once, whichever version the file is from.
+    #[test]
+    fn a_line_changed_twice_is_asked_about_once() {
+        let name = "INPUT_HUD_QUICK_SELECT_AUDIO_VOLUME_DECREASE";
+        let asked = |text: &str| -> Vec<(Option<String>, String)> {
+            pending(text, &Moved::new()).into_iter().flat_map(|c| c.lines).filter(|l| l.name == name).map(|l| (l.yours, l.new)).collect()
+        };
+        assert_eq!(asked(&released()), [(Some("none, Q".to_owned()), "none, T".to_owned())]);
+        let text = DEFAULT_BINDINGS.replace(&format!("{name} = none, T"), &format!("{name} = none, R")).replace("MigratedTo = 2.0.14", "MigratedTo = 2.0.12");
+        assert_eq!(asked(&text), [(Some("none, R".to_owned()), "none, T".to_owned())]);
     }
 
     #[test]

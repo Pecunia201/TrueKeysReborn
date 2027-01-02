@@ -86,11 +86,12 @@ bind-character-selector = Character selector  (hold)
 bind-radio-foot = Radio on foot  (hold)
 # Turns the headphones' radio on or off while walking.
 bind-radio-toggle = Radio on / off  (on foot)
+bind-eat-drink-vehicle = Eat / drink  (in a vehicle)
 bind-radio-quieter = Radio volume down  (in radio menu)
 bind-radio-louder = Radio volume up  (in radio menu)
 # The radio's menu has tabs at its top: to the tab at the left.
-bind-radio-tab-left = Radio tab left  (in radio menu)
-bind-radio-tab-right = Radio tab right  (in radio menu)
+bind-radio-tab-left = Radio: previous station  (in radio menu)
+bind-radio-tab-right = Radio: next station  (in radio menu)
 # In the character selector above: goes to the next one.
 bind-next-character = Next character  (in selector)
 # The full map.
@@ -651,11 +652,13 @@ change-aircraft-guns-why = The guns move to Space, so you can fire while you hol
 change-vehicle-duck = Duck in the seat
 change-vehicle-duck-why = This had no key. Hold X in a car to duck in your seat.
 change-radio-foot = Radio on foot  (and radio volume down)
-change-radio-foot-why = Hold Q for the radio on foot with headphones on, as in a vehicle; a tap of Q is still cover. Volume down moves to R, as Q is held for the menu.
+change-radio-foot-why = Hold Q for the radio on foot with headphones on, as in a vehicle; a tap of Q is still cover. Volume down moves to T, as Q is held for the menu.
 change-wheel-keys = Weapon wheel keys
 change-wheel-keys-why = Q and E go left and right through the items in a slot, like the arrows beside it, and R or the mouse wheel switches between Weapons and Items. The menu can switch them back at any time.
 change-quick-use = Quick-use keys
 change-quick-use-why = 1 and 2 use the first and the second quick-use item. The second was on F, which now only gets you in and out of vehicles and the like.
+change-radio-rows = Radio menu rows on R
+change-radio-rows-why = In the radio menu R goes down its rows (vehicle, radio, on demand), as it switches the tab in the weapon wheel. The mouse still does too. Quieter, which was on R, is on T.
 
 ## The warning page: settings of the game that break the mod
 

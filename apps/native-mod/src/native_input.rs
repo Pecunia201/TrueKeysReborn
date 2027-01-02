@@ -89,7 +89,7 @@ pub(crate) const DEFAULT_BINDINGS: &str = include_str!("../../../docs/native-bin
 
 /// Lines of ours that came after the first version, added to a file that does not have them (an
 /// empty one, `SteadyAim =`, stays as it is).
-pub(crate) const LATER_LINES: [(&str, &str); 32] = [(
+pub(crate) const LATER_LINES: [(&str, &str); 33] = [(
     "SteadyAim",
     "# Steady aim: while it is held, the mouse turns slower when zoomed in through sights, an optic or a scope (how
 # much is in the menu, or SteadyAimSensitivity in bindings.ini). Its key does not also sprint there.
@@ -112,7 +112,7 @@ INPUT_PHONE_CAMERA = none, Mouse3
     "# The vehicle menu (Q held: radio, on demand, vehicle settings) on keys: its rows up / down, the choice left / right, and
 # turning it on or off. The mouse moves it too. A key pressed in the menu does only this there.
 VehicleMenuUp = none
-VehicleMenuDown = none
+VehicleMenuDown = R
 VehicleMenuLeft = none
 VehicleMenuRight = none
 VehicleMenuSelect = Space
@@ -314,6 +314,12 @@ INPUT_HUD_QUICK_SELECT_QUICK_USE_PRIMARY = none, 1
 ), (
     "INPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY",
     "INPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY = none, 2
+",
+), (
+    "INPUT_0xB3FAEC5A",
+    "# Eating and drinking in a vehicle, where the left mouse button steers and Q is the radio. On foot it is the left mouse
+# button: hold it.
+INPUT_0xB3FAEC5A = none, 1
 ",
 )];
 
@@ -1777,7 +1783,7 @@ fn feed_mouse_buttons() {
     larp_hle::native::set_gym_tap(captured && GYM_ACTIVE.load(Ordering::Relaxed) && tap);
     for (n, &(source, vk)) in MOUSE_SOURCES.iter().enumerate() {
         // SAFETY: a plain query.
-        let mut down = captured && middle_seen().filter(|_| vk == 0x04).unwrap_or_else(|| unsafe { GetAsyncKeyState(vk) } < 0);
+        let mut down = captured && middle_seen().filter(|_| vk == 0x04).unwrap_or_else(|| unsafe { GetAsyncKeyState(vk) } < 0 || crate::sip::taps(vk as u32));
         // Nor when it went down as another thing's key, with a modifier.
         down &= crate::chords::held(vk as u32, key_down);
         // Pool's aim: the left mouse is not the title's own button 0x1000 either (the power is RT's).
@@ -4540,7 +4546,7 @@ mod steady_tests {
         assert!(new.starts_with("LS = J\r\n# SteadyAim = K\r\nRS = C\r\n\r\n# Steady") && new.contains("\r\nSteadyAim = Shift\r\n") && new.contains("\r\nPhoneMouse = Mouse3\r\n") && new.contains("\r\nINPUT_PHONE_CAMERA = none, Mouse3\r\n") && new.contains("\r\nWeaponSlot7 = 5\r\n") && new.contains("\r\nMiddleFinger = B\r\n") && new.contains("\r\nINPUT_0xE2B557A3 = B\r\n") && new.contains("\r\nVehicleInteract = Mouse2\r\n") && new.contains("\r\nVehicleCannon = T\r\n") && new.contains("\r\nGymTap = Mouse1\r\n") && new.contains("\r\nShopListUp = W\r\nShopListDown = S\r\n") && new.contains("\r\nTriggerBoxBigStep = Shift\r\n"), "{new}");
         assert!(!new.replace("\r\n", "").contains('\n'));
         assert_eq!(with_later_lines(&new, &us), None);
-        assert_eq!(with_later_lines("LS = Shift\nsteadyaim =\nPhoneMouse =\nVehicleMenuUp =\nWeaponSlot1 =\nItemSmoke =\nItemPills =\nWeaponSidearms =\nItemHeadphones =\nWeaponFlashlight =\nPhotoZoomIn =\nMouseSteer =\nMiddleFinger =\nINPUT_0xE2B557A3 =\nVehicleInteract =\nVehicleCannon =\nNitrous =\nBlinkerLeft =\nLimiterUp =\nGymTap =\nShopListUp =\nINPUT_PHONE_CAMERA =\nINPUT_NEXT_CAMERA =\nTriggerBoxPinUp =\nINPUT_DYNAMIC_SCENARIO =\nINPUT_SCRIPT_RUP =\nINPUT_ENTER =\nDrawLastWeapon =\nPutWeaponAway =\nWheelUse =\nINPUT_MAP_MENU_EXTRA_OPTION =\nINPUT_HUD_QUICK_SELECT_QUICK_USE_PRIMARY =\nINPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY =\n", &us), None, "taken off by the player");
+        assert_eq!(with_later_lines("LS = Shift\nsteadyaim =\nPhoneMouse =\nVehicleMenuUp =\nWeaponSlot1 =\nItemSmoke =\nItemPills =\nWeaponSidearms =\nItemHeadphones =\nWeaponFlashlight =\nPhotoZoomIn =\nMouseSteer =\nMiddleFinger =\nINPUT_0xE2B557A3 =\nVehicleInteract =\nVehicleCannon =\nNitrous =\nBlinkerLeft =\nLimiterUp =\nGymTap =\nShopListUp =\nINPUT_PHONE_CAMERA =\nINPUT_NEXT_CAMERA =\nTriggerBoxPinUp =\nINPUT_DYNAMIC_SCENARIO =\nINPUT_SCRIPT_RUP =\nINPUT_ENTER =\nDrawLastWeapon =\nPutWeaponAway =\nWheelUse =\nINPUT_MAP_MENU_EXTRA_OPTION =\nINPUT_HUD_QUICK_SELECT_QUICK_USE_PRIMARY =\nINPUT_HUD_QUICK_SELECT_QUICK_USE_SECONDARY =\nINPUT_0xB3FAEC5A =\n", &us), None, "taken off by the player");
         assert_eq!(with_later_lines("", &us), None);
     }
 
